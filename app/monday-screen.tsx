@@ -2,6 +2,7 @@
 // Dana's Monday screen: one tab per question, with group and sort controls.
 import Link from "next/link";
 import { useState } from "react";
+import InfoTip from "./info-tip";
 import type { LateRow, OrderNowRow, StuckRow } from "./draft-data";
 
 type Tab = "order" | "late" | "stuck" | "handled";
@@ -139,40 +140,6 @@ function Choice<T extends string>(props: {
         ))}
       </select>
     </label>
-  );
-}
-
-// ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
-function InfoTip({ text, alignRight }: { text: string; alignRight?: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="relative inline-flex">
-      <button
-        type="button"
-        aria-label="How this is calculated"
-        aria-expanded={open}
-        // Mouse: hover already opened it, so a click keeps it open. Touch: a tap toggles it.
-        onClick={(e) => {
-          const mouse = (e.nativeEvent as PointerEvent).pointerType === "mouse";
-          setOpen(mouse ? true : !open);
-        }}
-        // Hover only for a real mouse; on a phone a tap fires both, which would open then close.
-        onPointerEnter={(e) => e.pointerType === "mouse" && setOpen(true)}
-        onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
-        onBlur={() => setOpen(false)}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-navy-600 ring-1 ring-navy-600 hover:bg-navy-50"
-      >
-        i
-      </button>
-      {open && (
-        <span
-          role="tooltip"
-          className={`absolute ${alignRight ? "right-0" : "left-0"} top-6 z-10 w-64 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-xs font-normal leading-relaxed text-white shadow-lg`}
-        >
-          {text}
-        </span>
-      )}
-    </span>
   );
 }
 
