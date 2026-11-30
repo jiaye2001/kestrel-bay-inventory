@@ -204,7 +204,8 @@ export type Demand = {
   lastYearFrom: string;
   lastYearTo: string;
   lastYearWeeksUsed: number;
-  weekly: number; // the higher of the two, rounded to a whole unit (D30)
+  weekly: number; // the higher of the two averages, rounded to a whole unit (D30)
+  byWeek: number[]; // what we expect to sell each week ahead (D38), whole units
   stopped: boolean; // no real sales in the last 8 weeks
   lastSale: string | null;
 };
@@ -229,6 +230,13 @@ export function weeklyDemand(item: Item, sales: Sale[], customers: Customer[], c
   const used = weeks.filter((q) => q > 0);
   const lastYearAvg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 0;
 
+  // Week by week (D38): the higher of the recent average and the SAME week last year,
+  // so holiday weeks keep their peak instead of being averaged away (SHR-1620 sold
+  // 115 cases the week before Christmas). A zero week last year was a stockout, so it
+  // uses last year's average instead.
+  const stoppedNow = recentTotal === 0;
+  const byWeek = weeks.map((q) => (stoppedNow ? 0 : Math.round(Math.max(recentAvg, q > 0 ? q : lastYearAvg))));
+
   const lastSale = real.reduce<string | null>((max, s) => (!max || saleDay(s) > max ? saleDay(s) : max), null);
   const stopped = recentTotal === 0;
   return {
@@ -238,6 +246,7 @@ export function weeklyDemand(item: Item, sales: Sale[], customers: Customer[], c
     lastYearTo: addDays(lastYearFrom, 7 * coverWeeks - 1),
     lastYearWeeksUsed: used.length,
     weekly: stopped ? 0 : Math.round(Math.max(recentAvg, lastYearAvg)),
+    byWeek,
     stopped,
     lastSale,
   };
@@ -348,7 +357,8 @@ export type Week = {
   planned: number; // the bigger of usual sales and booked orders
   arriving: number;
   expiring: number; // unsold stock lost to its expiry date this week
-  endStock: number; // negative = short
+  missed: number; // demand we couldn't meet this week
+  endStock: number; // negative = short (in lost-sales mode it never goes below 0)
 };
 
 // Stock is sold oldest-expiry first. Arrivals are added at the start of their week,
@@ -356,10 +366,11 @@ export type Week = {
 export function projectWeeks(
   sellable: StockLot[],
   arrivals: { qty: number; date: string }[],
-  weekly: number,
+  weekly: number | number[], // one number for every week, or one per week (D38)
   booked: BookedLine[],
   coverWeeks: number,
   today: string,
+  lostSales = false, // true: a week we can't sell is gone, not carried forward (D39)
 ): Week[] {
   const lots = sellable.map((l) => ({ qty: l.qty, expiry: l.expiryDate ?? "9999-12-31" }));
   let short = 0; // demand we couldn't meet so far (stays negative in endStock)
@@ -385,7 +396,8 @@ export function projectWeeks(
     const bookedQty = booked
       .filter((b) => (w === 0 ? b.shipDate < end : b.shipDate >= start && b.shipDate < end))
       .reduce((t, b) => t + b.qty, 0);
-    const planned = Math.max(weekly, bookedQty);
+    const usual = Array.isArray(weekly) ? (weekly[w] ?? weekly.at(-1) ?? 0) : weekly;
+    const planned = Math.max(usual, bookedQty);
     const startStock = lots.reduce((t, l) => t + l.qty, 0) - short;
 
     let need = planned;
@@ -395,10 +407,10 @@ export function projectWeeks(
       need -= take;
       if (need === 0) break;
     }
-    short += need;
+    if (!lostSales) short += need;
 
     const left = lots.reduce((t, l) => t + l.qty, 0);
-    weeks.push({ start, startStock, usual: weekly, booked: bookedQty, planned, arriving, expiring, endStock: left - short });
+    weeks.push({ start, startStock, usual, booked: bookedQty, planned, arriving, expiring, missed: need, endStock: left - short });
   }
   return weeks;
 }
@@ -418,6 +430,40 @@ export const shortBy = (weeks: Week[]) => Math.max(0, ...weeks.map((w) => -w.end
 // The week where that biggest gap is, so the item page can show the math up to it.
 export const worstWeek = (weeks: Week[]) =>
   weeks.reduce((worst, w, i) => (w.endStock < weeks[worst].endStock ? i : worst), 0);
+
+// What a new order can and can't fix (D39). Sales we miss before a new order could
+// land are gone; a new order only helps from the day it lands. Run the weeks in
+// lost-sales mode and split them at that day.
+export type OrderPlan = {
+  missedBefore: number; // sales we can't cover with a new order (it can't land in time)
+  orderAtLeast: number; // the least to order today so we don't run out once it lands
+  arrivalWeek: number; // index of the week a new order lands
+  leftAtArrival: number; // stock still here when it lands
+  salesBefore: number; // expected sales until it lands
+  arrivingBefore: number; // other orders landing before it
+  expiringBefore: number;
+  salesAfter: number; // expected sales from then to the end of the window
+  arrivingAfter: number; // other orders landing after it
+  simple: boolean; // the math is just sales − left − arriving (no expiry, nothing left at the end)
+};
+export function orderPlan(lost: Week[], leadWeeks: number): OrderPlan {
+  const before = lost.slice(0, leadWeeks);
+  const after = lost.slice(leadWeeks);
+  const total = (ws: Week[], f: (w: Week) => number) => ws.reduce((t, w) => t + f(w), 0);
+  const leftAtArrival = before.length ? Math.max(0, before[before.length - 1].endStock) : (lost[0]?.startStock ?? 0);
+  return {
+    missedBefore: Math.round(total(before, (w) => w.missed)),
+    orderAtLeast: Math.round(total(after, (w) => w.missed)),
+    arrivalWeek: leadWeeks,
+    leftAtArrival: Math.round(leftAtArrival),
+    salesBefore: Math.round(total(before, (w) => w.planned)),
+    arrivingBefore: Math.round(total(before, (w) => w.arriving)),
+    expiringBefore: Math.round(total(before, (w) => w.expiring)),
+    salesAfter: Math.round(total(after, (w) => w.planned)),
+    arrivingAfter: Math.round(total(after, (w) => w.arriving)),
+    simple: total(after, (w) => w.expiring) === 0 && (after.at(-1)?.endStock ?? 0) === 0,
+  };
+}
 
 // ---------- Stuck with (D14, D17, D25) ----------
 
@@ -490,11 +536,13 @@ export type ItemResult = {
   booked: BookedLine[];
   incoming: Incoming[];
   matches: PhoneMatch[];
-  weeks: Week[]; // not counting late orders
+  weeks: Week[]; // not counting late orders; shortages carry forward (decides the status)
+  lostWeeks: Week[]; // same, but a missed week is gone: what the item page shows (D39)
   runsOut: string | null;
   earliestArrival: string | null;
-  shortBy: number;
+  shortBy: number; // biggest gap in the window (decides "Order now", D32)
   shortByWithLate: number;
+  plan: OrderPlan | null; // what a new order can and can't fix (D39)
   status: Status; // where it shows on the Monday screen
   needsOrder: boolean;
   dependsOnLate: boolean;
@@ -526,9 +574,12 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const weekly = demand.weekly;
   const onTime = incoming.filter((i) => !i.late).map((i) => ({ qty: i.qty, date: i.estimate }));
   const late = incoming.filter((i) => i.late).map((i) => ({ qty: i.qty, date: today })); // as if here now
-  const weeks = coverWeeks ? projectWeeks(stock.sellable, onTime, weekly, booked, coverWeeks, today) : [];
-  const withLate = coverWeeks ? projectWeeks(stock.sellable, [...onTime, ...late], weekly, booked, coverWeeks, today) : [];
+  const weeks = coverWeeks ? projectWeeks(stock.sellable, onTime, demand.byWeek, booked, coverWeeks, today) : [];
+  const withLate = coverWeeks
+    ? projectWeeks(stock.sellable, [...onTime, ...late], demand.byWeek, booked, coverWeeks, today)
+    : [];
 
+  const lost = coverWeeks ? projectWeeks(stock.sellable, onTime, demand.byWeek, booked, coverWeeks, today, true) : [];
   const short = shortBy(weeks);
   const shortWithLate = shortBy(withLate);
   const canOrder = !dead && !!vendor && !demand.stopped;
@@ -571,10 +622,12 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     incoming,
     matches,
     weeks,
+    lostWeeks: lost,
     runsOut: runOutDate(weeks),
     earliestArrival: vendor ? addDays(today, 7 * vendor.leadWeeks) : null,
     shortBy: short,
     shortByWithLate: shortWithLate,
+    plan: vendor && lost.length ? orderPlan(lost, vendor.leadWeeks) : null,
     status,
     needsOrder,
     dependsOnLate,

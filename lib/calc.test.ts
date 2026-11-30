@@ -5,6 +5,7 @@ import {
   bookedOrders,
   calcItem,
   expiresUnsold,
+  orderPlan,
   incomingFor,
   isRealSale,
   parsePackSize,
@@ -158,6 +159,25 @@ describe("week by week (D11, D17, D20)", () => {
     const weeks = projectWeeks(stock90, [], 46, [], 14, TODAY);
     expect(shortBy(weeks)).toBe(554);
     expect(runOutDate(weeks)).toBe("2026-11-29"); // 90 cases last 1.96 weeks
+  });
+
+  it("splits SHR-2125 into what a new order can't fix and the least to order (D39)", () => {
+    const lost = projectWeeks(stock90, [], 46, [], 14, TODAY, true);
+    const plan = orderPlan(lost, 12); // a new order lands in week 12
+    expect(plan.missedBefore).toBe(462); // 12 weeks × 46 − 90: gone before it can land
+    expect(plan.orderAtLeast).toBe(92); // 2 extra weeks × 46 once it lands
+    expect(plan.leftAtArrival).toBe(0);
+  });
+
+  it("uses last year's week-by-week sales so holiday weeks keep their peak (D38)", () => {
+    const sales = [
+      sale({ shipDate: "2026-10-01", qty: 80 }), // recent: 10 a week
+      sale({ shipDate: "2025-11-18", qty: 30 }), // last year week 1
+      sale({ shipDate: "2025-11-26", qty: 90 }), // last year week 2: a holiday spike
+    ];
+    const d = weeklyDemand(shrimp, sales, customers, 3, TODAY);
+    // Week 3 had no sales last year (a stockout), so it uses last year's average (60).
+    expect(d.byWeek).toEqual([30, 90, 60]);
   });
 
   it("plans for booked orders when they're bigger than usual sales, without counting twice", () => {
