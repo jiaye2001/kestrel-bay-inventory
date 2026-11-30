@@ -1,6 +1,6 @@
 // Turns calc.ts results into exactly what each screen shows. No new rules here:
 // only picking, sorting and wording.
-import { addDays, worstWeek, type ItemResult } from "./calc";
+import { addDays, type ItemResult } from "./calc";
 import { HANDLED_DAYS, LOCATION_NAMES } from "./config";
 
 export type OrderNowRow = {
@@ -10,9 +10,10 @@ export type OrderNowRow = {
   vendor: string;
   runsOut: string | null;
   earliestArrival: string;
-  shortBy: number;
+  missedBefore: number; // sales we miss before any new order can land (D39)
+  orderAtLeast: number; // least to order today so we don't run out once it lands (D39)
+  extraWeeks: number;
   unit: string;
-  shortNote: string; // "incl. 2 wk extra" or "before PO-260443 lands Jan 25"
 };
 
 export type LateRow = {
@@ -64,18 +65,6 @@ const month = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("
 export const shortDate = (iso: string) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-// Where the "short by" number comes from: the end of the window, or a gap before a PO lands (D32).
-export function shortNote(r: ItemResult): string {
-  const worst = worstWeek(r.weeks);
-  if (worst === r.weeks.length - 1) return `incl. ${r.extraWeeks} wk extra`;
-  const next = r.incoming
-    .filter((i) => !i.late && i.estimate >= r.weeks[worst].start)
-    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
-  if (!next) return `by the week of ${shortDate(r.weeks[worst].start)}`;
-  const what = next.source === "phone" ? "your phone order" : next.ref;
-  return `before ${what} lands ${shortDate(next.estimate)}`;
-}
-
 // "Harbor 1,050 · New Bedford 300"
 function where(lots: { location: string; qty: number }[]): string {
   const byPlace = new Map<string, number>();
@@ -112,9 +101,10 @@ export function mondayData(results: ItemResult[]): MondayData {
       vendor: r.vendorLabel,
       runsOut: r.runsOut,
       earliestArrival: r.earliestArrival!,
-      shortBy: Math.round(r.shortBy),
+      missedBefore: r.plan?.missedBefore ?? 0,
+      orderAtLeast: r.plan?.orderAtLeast ?? 0,
+      extraWeeks: r.extraWeeks ?? 0,
       unit: r.unit,
-      shortNote: shortNote(r),
       handled: handledTag(r),
     }))
     .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21

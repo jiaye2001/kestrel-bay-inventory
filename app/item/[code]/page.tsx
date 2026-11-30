@@ -7,9 +7,8 @@ import HandledForm from "./handled-form";
 import HandledNotes from "./handled-notes";
 import InfoTip from "../../info-tip";
 import { loadData } from "@/lib/db";
-import { addDays, addMonths, calcItem, locationName, parsePackSize, worstWeek, type ItemResult } from "@/lib/calc";
+import { addDays, addMonths, calcItem, locationName, parsePackSize, type ItemResult } from "@/lib/calc";
 import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/lib/config";
-import { shortNote } from "@/lib/view";
 
 // Whole units everywhere, so Dana can check the math on a calculator (D30).
 const num = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -30,7 +29,8 @@ const STATUS = {
 const INFO = {
   runsOut: "The day we run out at our usual weekly sales, counting stock in New Bedford, Providence and Harbor.",
   arrives: "Today plus how long this vendor really takes.",
-  shortBy: "How much more we need to last until a new order arrives, plus extra in case it's late.",
+  orderAtLeast:
+    "The least to order today so we don't run out once it lands, including extra stock in case it's late. You may order more, like a full container.",
   wasDue:
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
 };
@@ -122,13 +122,17 @@ function Detail({ r }: { r: ItemResult }) {
               />
               <KeyNumber label="New order arrives" value={day(r.earliestArrival!)} sub="if ordered today" info={INFO.arrives} />
               <KeyNumber
-                label="Short by"
-                value={r.shortBy > 0 ? `${num(r.shortBy)} ${r.unit}` : "Nothing"}
-                sub={r.shortBy > 0 ? shortNote(r) : `covered, incl. ${r.extraWeeks} weeks extra`}
-                info={INFO.shortBy}
+                label="Order at least"
+                value={r.plan && r.plan.orderAtLeast > 0 ? `${num(r.plan.orderAtLeast)} ${r.unit}` : "No new order"}
+                sub={
+                  r.plan && r.plan.orderAtLeast > 0
+                    ? `incl. ${r.extraWeeks} weeks extra`
+                    : "what's already coming covers it"
+                }
+                info={INFO.orderAtLeast}
               />
             </div>
-            <Formula r={r} />
+            <OrderMath r={r} />
             {late.length > 0 && (
               <p className="mt-2 text-sm text-amber-800">
                 Not counting late {late.map((l) => `${l.ref} (${num(l.qty)} ${r.unit})`).join(", ")}, arrival unknown.
@@ -153,7 +157,7 @@ function Detail({ r }: { r: ItemResult }) {
         <WhatsComing r={r} />
       </div>
 
-      {r.weeks.length > 0 && <WeekByWeek r={r} />}
+      {r.lostWeeks.length > 0 && <WeekByWeek r={r} />}
     </>
   );
 }
@@ -210,24 +214,40 @@ function StuckSummary({ r }: { r: ItemResult }) {
   );
 }
 
-// "46 a week × 14 weeks − 90 on hand − 0 on the way = 554 cases short", up to the worst week (D32).
-function Formula({ r }: { r: ItemResult }) {
-  if (r.shortBy === 0) return null;
-  const k = worstWeek(r.weeks);
-  const upTo = r.weeks.slice(0, k + 1);
-  const planned = sum(upTo.map((w) => w.planned));
-  const arriving = sum(upTo.map((w) => w.arriving));
-  const expiring = sum(upTo.map((w) => w.expiring));
-  const simple = upTo.every((w) => w.planned === r.demand.weekly);
-  const sales = simple
-    ? `${num(r.demand.weekly)} a week × ${k + 1} weeks`
-    : `${num(planned)} expected sales over ${k + 1} weeks`;
+// The two numbers behind the key numbers (D39), as plain sums Dana can check:
+// what a new order can't fix (before it lands), and the least to order.
+function OrderMath({ r }: { r: ItemResult }) {
+  const p = r.plan;
+  if (!p) return null;
+  const landsOn = day(r.earliestArrival!);
+  const endOn = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
+  const bridge = r.incoming
+    .filter((i) => !i.late && r.runsOut && i.estimate > r.runsOut && i.estimate < r.earliestArrival!)
+    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
   return (
-    <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 text-base font-medium text-navy-900">
-      {sales}
-      {expiring > 0 && ` + ${num(expiring)} expiring`} − {num(r.onHand)} on hand − {num(arriving)} arriving in time ={" "}
-      {num(r.shortBy)} {r.unit} short
-    </p>
+    <div className="mt-3 space-y-2 rounded-md bg-navy-50 px-3 py-2 text-base text-navy-900">
+      {p.missedBefore > 0 && (
+        <p>
+          <b className="text-red-700">
+            Before {landsOn}: about {num(p.missedBefore)} {r.unit} short.
+          </b>{" "}
+          {p.leftAtArrival === 0 && p.expiringBefore === 0
+            ? `${num(p.salesBefore)} expected sales − ${num(r.onHand)} on hand − ${num(p.arrivingBefore)} arriving = ${num(p.missedBefore)}. `
+            : bridge
+              ? `Out from ${day(r.runsOut!)} until ${bridge.ref} lands ${day(bridge.estimate)}. `
+              : ""}
+          A new order can&apos;t land in time; another supplier or moving up a PO can.
+        </p>
+      )}
+      <p>
+        <b>{p.orderAtLeast > 0 ? `Order at least ${num(p.orderAtLeast)} ${r.unit}.` : "No new order needed yet."}</b>{" "}
+        {p.orderAtLeast > 0 && p.simple
+          ? `Expected sales ${landsOn}–${endOn}: ${num(p.salesAfter)} − left by then ${num(p.leftAtArrival)} − arriving then ${num(p.arrivingAfter)} = ${num(p.orderAtLeast)}.`
+          : p.orderAtLeast === 0
+            ? `What's already coming covers ${landsOn}–${endOn}, including ${r.extraWeeks} weeks extra.`
+            : `That covers ${landsOn}–${endOn}, including ${r.extraWeeks} weeks extra.`}
+      </p>
+    </div>
   );
 }
 
@@ -412,26 +432,28 @@ function WhatsComing({ r }: { r: ItemResult }) {
 }
 
 function WeekByWeek({ r }: { r: ItemResult }) {
-  const anyExpiring = r.weeks.some((w) => w.expiring > 0);
+  const weeks = r.lostWeeks;
+  const anyExpiring = weeks.some((w) => w.expiring > 0);
   return (
     <details className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-      <summary className="cursor-pointer text-sm font-medium text-navy-800">
-        Week by week (next {r.weeks.length} weeks)
+      <summary className="cursor-pointer text-base font-medium text-navy-800">
+        Week by week (next {weeks.length} weeks)
       </summary>
-      <table className="mt-3 w-full text-sm">
+      <table className="mt-3 w-full text-base">
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
+          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
             <th className="py-1">Week of</th>
-            <th>Usual sales</th>
+            <th>Expected sales</th>
             <th>Booked</th>
             <th>We plan for</th>
             <th>Arriving</th>
             {anyExpiring && <th>Expiring</th>}
+            <th>Short</th>
             <th>Stock at end of week</th>
           </tr>
         </thead>
         <tbody>
-          {r.weeks.map((w) => (
+          {weeks.map((w) => (
             <tr key={w.start} className="border-b border-neutral-100">
               <td className="py-1">{day(w.start)}</td>
               <td>{num(w.usual)}</td>
@@ -439,13 +461,15 @@ function WeekByWeek({ r }: { r: ItemResult }) {
               <td className={w.planned > w.usual ? "font-medium" : ""}>{num(w.planned)}</td>
               <td>{w.arriving ? num(w.arriving) : "—"}</td>
               {anyExpiring && <td>{w.expiring ? num(w.expiring) : "—"}</td>}
-              <td className={w.endStock < 0 ? "font-medium text-red-700" : ""}>{num(w.endStock)}</td>
+              <td className={w.missed > 0 ? "font-medium text-red-700" : ""}>{w.missed > 0 ? num(w.missed) : "—"}</td>
+              <td>{num(w.endStock)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-neutral-500">
-        We plan for the bigger of usual sales and booked orders. Red means we&apos;d be short that week.
+      <p className="mt-2 text-sm text-neutral-600">
+        Expected sales use the higher of the last 8 weeks and the same week last year. We plan for the bigger of that and
+        booked orders. &ldquo;Short&rdquo; is sales we&apos;d miss that week.
       </p>
     </details>
   );

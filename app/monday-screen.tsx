@@ -33,7 +33,8 @@ const INFO = {
     SELLABLE_LOCATIONS.map((l) => LOCATION_NAMES[l]),
   )}. Stock on hold or damaged isn't counted.`,
   arrives: `Today plus how long this vendor really takes: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
-  shortBy: `How much more we need to last until a new order arrives, plus extra in case it's late (${extraByWeeks.join("; ")}).`,
+  runsOutOrder: `The day we run out at our usual weekly sales. The red line is sales we'll miss before any new order can land: a new order can't fix that, but another supplier, moving up a PO, or a word with Marco can.`,
+  orderAtLeast: `The least to order today so we don't run out once it lands, including extra stock in case it's late (${extraByWeeks.join("; ")}). You may order more, like a full container.`,
   runsOutWithout: "When stock runs out if this late order doesn't show up.",
   wasDue:
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
@@ -189,13 +190,20 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
         border: "border-red-600",
         cells: [
           <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
-          <b key="r">{day(r.runsOut)}</b>,
+          <span key="r">
+            <b>{day(r.runsOut)}</b>
+            {r.missedBefore > 0 && (
+              <span className="block text-sm text-red-700">
+                ~{num(r.missedBefore)} {r.unit} short before a new order can land
+              </span>
+            )}
+          </span>,
           day(r.earliestArrival),
           <span key="s">
-            <b>
-              {num(r.shortBy)} {r.unit}
-            </b>
-            <span className="block text-xs text-neutral-500">{r.shortNote}</span>
+            <b>{r.orderAtLeast > 0 ? `${num(r.orderAtLeast)} ${r.unit}` : "No new order needed"}</b>
+            <span className="block text-sm text-neutral-600">
+              {r.orderAtLeast > 0 ? `incl. ${r.extraWeeks} wk extra` : "what's already coming covers it after that"}
+            </span>
           </span>,
           r.vendor,
         ],
@@ -221,9 +229,9 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
         empty="Nothing to order right now."
         head={[
           { label: "Item" },
-          { label: "Runs out", info: INFO.runsOut },
+          { label: "Runs out", info: INFO.runsOutOrder },
           { label: "Arrives if ordered today", info: INFO.arrives },
-          { label: "Short by", info: INFO.shortBy },
+          { label: "Order at least", info: INFO.orderAtLeast },
           { label: "Vendor" },
         ]}
       />
