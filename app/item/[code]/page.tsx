@@ -6,8 +6,9 @@ import { connection } from "next/server";
 import HandledForm from "./handled-form";
 import HandledNotes from "./handled-notes";
 import InfoTip from "../../info-tip";
+import ItemSearch from "../../item-search";
 import { loadData } from "@/lib/db";
-import { addDays, addMonths, calcItem, locationName, parsePackSize, type ItemResult } from "@/lib/calc";
+import { addDays, addMonths, calcItem, isFrozen, locationName, parsePackSize, type ItemResult } from "@/lib/calc";
 import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/lib/config";
 
 // Whole units everywhere, so Dana can check the math on a calculator (D30).
@@ -46,10 +47,11 @@ export default async function ItemPage({ params }: { params: Promise<{ code: str
   return (
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
-        <div className="mx-auto flex max-w-7xl items-baseline justify-between gap-4 px-4 py-4">
-          <Link href="/" className="text-sm text-navy-100 hover:underline">
-            ← Monday screen
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+          <Link href="/" className="text-base text-navy-100 hover:underline">
+            ← Back to Monday screen
           </Link>
+          <ItemSearch items={data.items.filter(isFrozen).map((i) => ({ code: i.code, name: i.description }))} />
           <span className="text-sm text-navy-100">
             {new Date(TODAY + "T00:00:00Z").toLocaleDateString("en-US", {
               weekday: "long",
@@ -183,7 +185,7 @@ function StuckSummary({ r }: { r: ItemResult }) {
           value={money(r.stuckValue)}
           sub={
             r.expiresUnsold.qty > 0
-              ? `~${num(r.expiresUnsold.qty)} ${r.unit} (${money(r.expiresUnsold.value)}) expire before they sell`
+              ? `~${num(Math.max(0, under + soon - r.expiresUnsold.qty))} should sell, at a discount · ~${num(r.expiresUnsold.qty)} (${money(r.expiresUnsold.value)}) will expire`
               : "what we paid"
           }
           subTone={r.expiresUnsold.qty > 0 ? "red" : undefined}
@@ -277,31 +279,31 @@ function WhatWeHave({ r }: { r: ItemResult }) {
       sub={lbPerCase && r.onHand > 0 ? `≈ ${num(r.onHand * lbPerCase)} lb (${lbPerCase} lb a case)` : undefined}
     >
       {lots.length === 0 ? (
-        <p className="text-sm text-neutral-500">No sellable stock.</p>
+        <p className="text-sm text-neutral-600">No sellable stock.</p>
       ) : (
         <MiniTable
           head={["Where", "Qty", "Expires"]}
           rows={lots.map((l) => [
             <span key="w">
               {locationName(l.location)}
-              <span className="block text-xs text-neutral-500">Lot {l.lotNo ?? "—"}</span>
-              {l.note && <span className="block text-xs text-neutral-500">{l.note}</span>}
+              <span className="block text-sm text-neutral-600">Lot {l.lotNo ?? "—"}</span>
+              {l.note && <span className="block text-sm text-neutral-600">{l.note}</span>}
             </span>,
             <span key="q">
               {num(l.qty)}
-              <span className="block text-xs text-neutral-500">{money(l.value)}</span>
+              <span className="block text-sm text-neutral-600">{money(l.value)}</span>
             </span>,
             <span key="e">
               {l.expiryDate ? dayYear(l.expiryDate) : "—"}
               <span className="block">{lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}</span>
               {unsold.get(`${l.location}|${l.lotNo}`) && (
-                <span className="mt-1 block text-xs text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
+                <span className="mt-1 block text-sm text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
               )}
             </span>,
           ])}
         />
       )}
-      <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+      <ul className="mt-2 space-y-1 text-sm text-neutral-600">
         {r.stock.expired.length > 0 && <li>Expired lots aren&apos;t counted in {num(r.onHand)}.</li>}
         {r.stock.notCounted.map((n, i) => (
           <li key={i}>
@@ -355,14 +357,14 @@ function WhatWeSell({ r }: { r: ItemResult }) {
         </li>
       </ul>
       {d.stopped && (
-        <p className="mt-1 text-xs text-neutral-600">
+        <p className="mt-1 text-sm text-neutral-600">
           No sales in the last 8 weeks{d.lastSale ? ` (last sale ${dayYear(d.lastSale)})` : ""}.
         </p>
       )}
 
       <h3 className="mt-4 text-sm font-medium">Booked, not shipped yet</h3>
       {r.booked.length === 0 ? (
-        <p className="text-sm text-neutral-500">None.</p>
+        <p className="text-sm text-neutral-600">None.</p>
       ) : (
         <>
           <MiniTable
@@ -377,7 +379,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
             rows={bookedWeeks.map((w) => [day(w.start), num(w.booked), num(w.planned)])}
           />
           <details className="mt-1 text-sm">
-            <summary className="cursor-pointer text-xs text-navy-600">Show {r.booked.length} orders</summary>
+            <summary className="cursor-pointer text-sm text-navy-600">Show {r.booked.length} orders</summary>
             <MiniTable
               head={["Ships", "Customer", "Qty"]}
               rows={r.booked.map((b) => [day(b.shipDate), b.customer, num(b.qty)])}
@@ -393,7 +395,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
   const total = sum(r.incoming.map((i) => i.qty));
   return (
     <Card title="What's coming" total={`${num(total)} ${r.unit}`}>
-      {r.incoming.length === 0 && <p className="text-sm text-neutral-500">Nothing on order.</p>}
+      {r.incoming.length === 0 && <p className="text-sm text-neutral-600">Nothing on order.</p>}
       <div className="space-y-3">
         {r.incoming.map((p) => (
           <div key={p.ref + p.ordered} className="text-sm">
@@ -407,7 +409,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
               <li>
                 Our estimate: {dayYear(p.estimate)} (ordered + {r.leadWeeks} weeks)
               </li>
-              <li className={p.late ? "text-amber-800" : "text-neutral-500"}>
+              <li className={p.late ? "text-amber-800" : "text-neutral-600"}>
                 {p.late ? "Not counted: arrival unknown" : `Counted from ${day(p.estimate)}`}
               </li>
               {p.blueTideDue && (
@@ -423,7 +425,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
       {r.flags
         .filter((f) => f.includes("listed twice"))
         .map((f) => (
-          <p key={f} className="mt-2 text-xs text-neutral-600">
+          <p key={f} className="mt-2 text-sm text-neutral-600">
             {f}
           </p>
         ))}
@@ -495,7 +497,7 @@ function KeyNumber({
         <InfoTip text={info} />
       </p>
       <p className="text-2xl font-semibold text-navy-900">{value}</p>
-      {sub && <p className={`text-xs ${subTone === "red" ? "font-medium text-red-700" : "text-neutral-500"}`}>{sub}</p>}
+      {sub && <p className={`text-sm ${subTone === "red" ? "font-medium text-red-700" : "text-neutral-600"}`}>{sub}</p>}
     </div>
   );
 }
@@ -507,7 +509,7 @@ function Tag({ tone, children }: { tone: "gray" | "dark" | "light" | "amber"; ch
     light: "bg-amber-50 text-orange-600 ring-orange-200",
     amber: "bg-amber-50 text-amber-800 ring-amber-200",
   }[tone];
-  return <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs font-normal ring-1 ${style}`}>{children}</span>;
+  return <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-sm font-normal ring-1 ${style}`}>{children}</span>;
 }
 
 function Card({ title, total, sub, children }: { title: string; total: string; sub?: string; children: React.ReactNode }) {
@@ -517,7 +519,7 @@ function Card({ title, total, sub, children }: { title: string; total: string; s
         <h2 className="font-semibold text-navy-800">{title}</h2>
         <span className="text-right font-semibold">
           {total}
-          {sub && <span className="block text-xs font-normal text-neutral-500">{sub}</span>}
+          {sub && <span className="block text-sm font-normal text-neutral-600">{sub}</span>}
         </span>
       </div>
       {children}
@@ -527,9 +529,9 @@ function Card({ title, total, sub, children }: { title: string; total: string; s
 
 function MiniTable({ head, rows }: { head: React.ReactNode[]; rows: React.ReactNode[][] }) {
   return (
-    <table className="w-full text-sm">
+    <table className="w-full text-base">
       <thead>
-        <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
+        <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
           {head.map((h, i) => (
             <th key={i} className="py-1 font-medium">
               {h}

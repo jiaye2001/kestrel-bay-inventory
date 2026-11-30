@@ -21,7 +21,7 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
     <button
       disabled={pending}
       onClick={() => start(run)}
-      className="ml-2 text-xs font-medium text-navy-600 underline disabled:opacity-50"
+      className="ml-2 text-sm font-medium text-navy-600 underline disabled:opacity-50"
     >
       {label}
     </button>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import InfoTip from "./info-tip";
+import ItemSearch, { type SearchItem } from "./item-search";
 import { addMonths } from "@/lib/calc";
 import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/lib/config";
 import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
@@ -52,6 +53,7 @@ export default function MondayScreen(props: {
   lateShipment: LateRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
+  items: SearchItem[];
 }) {
   const [tab, setTab] = useState<Tab>("order");
   // Tab numbers count what's still to do; handled rows sit in the lower block (D34).
@@ -68,8 +70,9 @@ export default function MondayScreen(props: {
   return (
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-baseline justify-between gap-x-4 px-4 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4">
           <h1 className="text-xl font-semibold">Kestrel Bay · Monday ordering</h1>
+          <ItemSearch items={props.items} />
           <p className="text-sm text-navy-100">
             {new Date(props.today + "T00:00:00").toLocaleDateString("en-US", {
               weekday: "long",
@@ -97,7 +100,7 @@ export default function MondayScreen(props: {
                     : "bg-white text-neutral-800 ring-neutral-200 hover:bg-navy-50"
                 }`}
               >
-                <span className="flex items-center gap-2 text-sm">
+                <span className="flex items-center gap-2 text-base">
                   <span className={`h-2.5 w-2.5 rounded-full ${t.dot}`} />
                   {t.label}
                 </span>
@@ -121,7 +124,7 @@ export default function MondayScreen(props: {
 function TabIntro({ text, children }: { text: string; children?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-neutral-600">{text}</p>
+      <p className="text-base text-neutral-700">{text}</p>
       <div className="flex flex-wrap gap-3">{children}</div>
     </div>
   );
@@ -136,7 +139,7 @@ function Choice<T extends string>(props: {
 }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-neutral-500">{props.label}</span>
+      <span className="text-neutral-600">{props.label}</span>
       <select
         value={props.value}
         onChange={(e) => props.onChange(e.target.value as T)}
@@ -161,7 +164,7 @@ function ItemLink({ code, name, handled }: { code: string; name: string; handled
       <span className="text-neutral-600"> · {name}</span>
       {/* Green = something Dana told the app (same green as the item page). */}
       {handled && (
-        <span className="mt-0.5 block w-fit rounded bg-green-50 px-1.5 py-0.5 text-xs text-green-800 ring-1 ring-green-200">
+        <span className="mt-0.5 block w-fit rounded bg-green-50 px-1.5 py-0.5 text-sm text-green-800 ring-1 ring-green-200">
           {handled}
         </span>
       )}
@@ -244,7 +247,7 @@ function HandledTab({ rows }: { rows: HandledRow[] }) {
     <>
       <TabIntro text="Everything you told the app. Phone orders stay here until they show up in BlueTide, so this is also your list of confirmations to chase." />
       {rows.length === 0 ? (
-        <p className="text-sm text-neutral-500">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
+        <p className="text-sm text-neutral-600">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
       ) : (
         <Table
           head={[{ label: "Item" }, { label: "You said" }, { label: "Until" }, { label: "Note" }]}
@@ -314,7 +317,7 @@ function Legend() {
     { label: "Expired only", bar: "bg-neutral-400" },
   ];
   return (
-    <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
+    <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600">
       <span>Left bar shows the most urgent problem:</span>
       {items.map((i) => (
         <span key={i.label} className="flex items-center gap-1.5">
@@ -341,7 +344,7 @@ function stuckBorder(r: StuckRow) {
 }
 
 function Qty({ n, unit, color }: { n: number; unit: string; color: string }) {
-  if (n === 0) return <span className="text-neutral-300">—</span>;
+  if (n === 0) return <span className="text-neutral-400">—</span>;
   return (
     <span className={`font-medium ${color}`}>
       {num(n)} {unit}
@@ -377,7 +380,7 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
         cells: [
           <span key="i">
             <ItemLink code={r.code} name={r.name} handled={r.handled} />
-            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-neutral-600">
               {r.vendor}
               {/* Gray tag, not a status color: it's the reason, not a new status. */}
               {r.note && (
@@ -390,7 +393,7 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
           <span key="v">
             <b>{money(r.value)}</b>
             {r.expiresUnsold.value > 0 && (
-              <span className="block text-xs text-red-700">~{money(r.expiresUnsold.value)} expires unsold</span>
+              <span className="block text-sm text-red-700">~{money(r.expiresUnsold.value)} expires unsold</span>
             )}
           </span>,
           <Qty key="u" n={r.underSix} unit={r.unit} color="text-orange-700" />,
@@ -457,7 +460,7 @@ function SplitTable<T extends { handled: string | null }>(props: {
       {todo.length > 0 ? (
         <Table head={props.head} groups={props.toGroups(todo)} />
       ) : (
-        <p className="text-sm text-neutral-500">{done.length ? "Everything here is handled." : props.empty}</p>
+        <p className="text-sm text-neutral-600">{done.length ? "Everything here is handled." : props.empty}</p>
       )}
       {done.length > 0 && (
         <details className="mt-4 rounded-md bg-neutral-50 px-3 py-2">
@@ -482,7 +485,7 @@ type TableGroup = { title: string | null; rows: TableRow[] };
 function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
   return (
     <>
-      <table className="hidden w-full table-fixed text-sm sm:table">
+      <table className="hidden w-full table-fixed text-base sm:table">
         <colgroup>
           <col className="w-[30%]" />
           {head.slice(1).map((h) => (
@@ -490,7 +493,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
           ))}
         </colgroup>
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
+          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
             {head.map((h, i) => (
               <th key={h.label} className={`whitespace-nowrap px-2 py-2 font-medium first:pl-3 ${h.color ?? ""}`}>
                 <span className="inline-flex items-center gap-1">
@@ -534,7 +537,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
                     {r.cells.slice(1).map((c, i) => (
                       <div key={i}>
-                        <dt className={`text-xs text-neutral-500 ${head[i + 1].color ?? ""}`}>
+                        <dt className={`text-sm text-neutral-600 ${head[i + 1].color ?? ""}`}>
                           <span className="inline-flex items-center gap-1">
                             {head[i + 1].label}
                             {head[i + 1].info && <InfoTip text={head[i + 1].info!} alignRight={i % 2 === 1} />}

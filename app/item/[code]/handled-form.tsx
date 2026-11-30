@@ -103,7 +103,7 @@ function Dialog(props: Props & { onClose: () => void }) {
         <h2 id="handled-title" className="text-lg font-semibold text-navy-900">
           {props.alreadyHandled ? `Add to ${props.code}` : `I've handled ${props.code}`}
         </h2>
-        <p className="mt-0.5 text-sm text-neutral-500">Tell the app something BlueTide doesn&apos;t know yet.</p>
+        <p className="mt-0.5 text-sm text-neutral-600">Tell the app something BlueTide doesn&apos;t know yet.</p>
 
         <fieldset className="mt-4 space-y-2">
           {props.canOrder && (
@@ -224,7 +224,7 @@ function Option(props: { checked: boolean; onChange: () => void; title: string; 
       <input type="radio" checked={props.checked} onChange={props.onChange} className="mt-1 accent-navy-800" />
       <span>
         <span className="block text-sm font-medium">{props.title}</span>
-        <span className="block text-xs text-neutral-500">{props.hint}</span>
+        <span className="block text-sm text-neutral-600">{props.hint}</span>
       </span>
     </label>
   );
