@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "import": "node --env-file=.env.local --experimental-strip-types scripts/import.mts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
