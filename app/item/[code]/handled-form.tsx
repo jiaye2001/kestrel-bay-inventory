@@ -4,12 +4,9 @@
 //   1. "I ordered it": quantity + order date. Counted as on the way,
 //      arriving order date + real lead time. A matching BlueTide PO replaces it later.
 //   2. "I know about it": no numbers change; the item moves to Handled for 7 days.
-// DRAFT: saves to the page only. The database comes next.
-import { useState } from "react";
-
-type Saved =
-  | { kind: "ordered"; qty: number; orderDate: string; note: string }
-  | { kind: "know"; note: string };
+// Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
+import { useState, useTransition } from "react";
+import { saveHandled } from "../../actions";
 
 const addDays = (iso: string, days: number) => {
   const d = new Date(iso + "T00:00:00Z");
@@ -17,7 +14,7 @@ const addDays = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const day = (iso: string) =>
-  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export default function HandledForm(props: {
   code: string;
@@ -27,59 +24,17 @@ export default function HandledForm(props: {
   today: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState<Saved | null>(null);
 
   return (
     <>
-      {saved ? (
-        <SavedNote saved={saved} {...props} onUndo={() => setSaved(null)} />
-      ) : (
-        <button
-          onClick={() => setOpen(true)}
-          className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
-        >
-          I&apos;ve handled this
-        </button>
-      )}
-      {open && (
-        <Dialog
-          {...props}
-          onClose={() => setOpen(false)}
-          onSave={(s) => {
-            setSaved(s);
-            setOpen(false);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function SavedNote(props: {
-  saved: Saved;
-  unit: string;
-  leadWeeks: number;
-  today: string;
-  onUndo: () => void;
-}) {
-  const s = props.saved;
-  return (
-    <div className="tab-fade max-w-sm rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900 ring-1 ring-green-200">
-      {s.kind === "ordered" ? (
-        <p>
-          <b>Phone order:</b> {s.qty.toLocaleString("en-US")} {props.unit}, ordered {day(s.orderDate)}. Counted as on
-          the way, arriving around <b>{day(addDays(s.orderDate, props.leadWeeks * 7))}</b>.
-        </p>
-      ) : (
-        <p>
-          <b>Marked as handled</b> until {day(addDays(props.today, 7))}. Numbers don&apos;t change.
-        </p>
-      )}
-      {s.note && <p className="mt-1 text-green-800">Note: {s.note}</p>}
-      <button onClick={props.onUndo} className="mt-1 text-xs font-medium text-navy-600 underline">
-        {s.kind === "ordered" ? "Delete this phone order" : "Undo"}
+      <button
+        onClick={() => setOpen(true)}
+        className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
+      >
+        I&apos;ve handled this
       </button>
-    </div>
+      {open && <Dialog {...props} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -90,26 +45,29 @@ function Dialog(props: {
   vendor: string;
   today: string;
   onClose: () => void;
-  onSave: (s: Saved) => void;
 }) {
   const [kind, setKind] = useState<"ordered" | "know">("ordered");
   const [qty, setQty] = useState("");
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [saving, startSaving] = useTransition();
 
   const qtyNum = Number(qty);
   const arrival = orderDate ? addDays(orderDate, props.leadWeeks * 7) : "";
 
   function save() {
+    // Check here for a quick answer; the server checks again (app/actions.ts).
     if (kind === "ordered") {
       if (!qty || !Number.isFinite(qtyNum) || qtyNum <= 0) return setError(`Enter how many ${props.unit} you ordered.`);
       if (!orderDate) return setError("Enter the day you ordered.");
       if (orderDate > props.today) return setError("The order date can't be after today.");
-      props.onSave({ kind, qty: qtyNum, orderDate, note: note.trim() });
-    } else {
-      props.onSave({ kind, note: note.trim() });
     }
+    startSaving(async () => {
+      const result = await saveHandled({ itemCode: props.code, kind, qty: qtyNum, orderDate, note });
+      if (result.ok) props.onClose();
+      else setError(result.error);
+    });
   }
 
   return (
@@ -188,7 +146,7 @@ function Dialog(props: {
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Called Bien Xanh, confirming by email"
+            placeholder={`Called ${props.vendor.split(" (")[0]}, confirming by email`}
             className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
           />
         </label>
@@ -204,9 +162,10 @@ function Dialog(props: {
           </button>
           <button
             onClick={save}
-            className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
+            disabled={saving}
+            className="rounded-lg bg-navy-800 disabled:opacity-60 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
           >
-            Save
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </div>

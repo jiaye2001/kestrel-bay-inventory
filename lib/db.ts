@@ -78,3 +78,31 @@ function toHandled(r: Record<string, unknown>): Handled {
     rejectedPos: (r.rejected_pos as string[]) ?? [],
   };
 }
+
+// ---------- Writes: only the `handled` table (decisions D12, D29) ----------
+
+export async function insertHandled(h: {
+  itemCode: string;
+  kind: "ordered" | "know";
+  qty: number | null;
+  orderDate: string | null;
+  note: string;
+  handledOn: string;
+}) {
+  await sql`insert into handled (item_code, kind, qty, order_date, note, handled_on)
+            values (${h.itemCode}, ${h.kind}, ${h.qty}, ${h.orderDate}, ${h.note}, ${h.handledOn})`;
+}
+
+export async function deleteHandled(id: number) {
+  await sql`delete from handled where id = ${id}`;
+}
+
+// "Not this one": stop a phone order from auto-matching this PO.
+export async function rejectMatch(id: number, po: string) {
+  await sql`update handled set rejected_pos = array_append(rejected_pos, ${po}) where id = ${id}`;
+}
+
+export async function itemExists(code: string) {
+  const rows = await sql`select 1 from items where code = ${code}`;
+  return rows.length > 0;
+}

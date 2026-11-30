@@ -1,27 +1,48 @@
-// Item page: "click in and see why". What we have, what we sell, what's coming,
-// and the math behind the Monday screen. DRAFT: reads draft-item.ts.
+// Item page: "click in and see why" (transcript). What we have, what we sell,
+// what's coming, and the math behind the Monday screen.
 import Link from "next/link";
-import { draftItems, type ItemDetail } from "./draft-item";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import HandledForm from "./handled-form";
+import HandledNotes from "./handled-notes";
 import InfoTip from "../../info-tip";
+import { loadData } from "@/lib/db";
+import { addDays, addMonths, calcItem, locationName, worstWeek, type ItemResult } from "@/lib/calc";
+import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/lib/config";
+import { shortNote } from "@/lib/view";
 
 // Whole units everywhere, so Dana can check the math on a calculator (D30).
 const num = (n: number) => Math.round(n).toLocaleString("en-US");
+const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 const day = (iso: string) =>
-  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dayYear = (iso: string) =>
-  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 const STATUS = {
   order: { label: "Order now", style: "bg-red-50 text-red-800 ring-red-200" },
   late: { label: "Depends on a late shipment", style: "bg-amber-50 text-amber-800 ring-amber-200" },
   stuck: { label: "Stuck with", style: "bg-orange-50 text-orange-800 ring-orange-200" },
+  handled: { label: "Handled", style: "bg-neutral-100 text-neutral-700 ring-neutral-300" },
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
+};
+
+const INFO = {
+  runsOut: "The day we run out at our usual weekly sales, counting stock in New Bedford, Providence and Harbor.",
+  arrives: "Today plus how long this vendor really takes.",
+  shortBy: "How much more we need to last until a new order arrives, plus extra in case it's late.",
+  wasDue:
+    "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
 };
 
 export default async function ItemPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const item = draftItems[decodeURIComponent(code)];
+  await connection(); // always fresh, so a saved phone order shows right away
+  const data = await loadData();
+  const item = data.items.find((i) => i.code === decodeURIComponent(code).trim().toUpperCase());
+  if (!item) notFound();
+  const r = calcItem(item, data, TODAY);
 
   return (
     <div className="min-h-screen">
@@ -30,115 +51,221 @@ export default async function ItemPage({ params }: { params: Promise<{ code: str
           <Link href="/" className="text-sm text-navy-100 hover:underline">
             ← Monday screen
           </Link>
-          <span className="text-sm text-navy-100">Monday, November 16, 2026</span>
+          <span className="text-sm text-navy-100">
+            {new Date(TODAY + "T00:00:00Z").toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+              timeZone: "UTC",
+            })}
+          </span>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-4">
-        {item ? <Detail item={item} /> : <NotYet code={decodeURIComponent(code)} />}
+        <Detail r={r} />
       </main>
     </div>
   );
 }
 
-function NotYet({ code }: { code: string }) {
-  return (
-    <p className="rounded-lg bg-white p-4 text-sm text-neutral-600 ring-1 ring-neutral-200">
-      Draft: only SHR-2125 has a detail page so far. {code} will work once the calculations are connected.
-    </p>
-  );
-}
-
-function Detail({ item }: { item: ItemDetail }) {
-  const onHand = item.lots.reduce((s, l) => s + l.qty, 0);
-  const lateQty = item.incoming.filter((p) => p.late).reduce((s, p) => s + p.qty, 0);
-  const onTimeQty = item.incoming.filter((p) => !p.late).reduce((s, p) => s + p.qty, 0);
-  const cover = item.leadWeeks + item.extraWeeks;
-  const status = STATUS[item.status];
+function Detail({ r }: { r: ItemResult }) {
+  const status = STATUS[r.status];
+  const late = r.incoming.filter((i) => i.late);
+  const canOrder = !r.dead && r.leadWeeks !== null && !r.demand.stopped;
 
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">
-            {item.code} <span className="font-normal text-neutral-600">· {item.name}</span>
+            {r.item.code} <span className="font-normal text-neutral-600">· {r.item.description}</span>
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
             <span className={`rounded-md px-2 py-0.5 ring-1 ${status.style}`}>{status.label}</span>
-            {item.vendor} · lead time {item.leadWeeks} weeks + {item.extraWeeks} weeks extra
+            {r.vendorLabel}
+            {r.leadWeeks !== null && ` · lead time ${r.leadWeeks} weeks + ${r.extraWeeks} weeks extra`}
           </p>
         </div>
-        <HandledForm
-          code={item.code}
-          unit={item.unit}
-          leadWeeks={item.leadWeeks}
-          vendor={item.vendor}
-          today="2026-11-16"
-        />
+        {!r.dead && (
+          <HandledForm code={r.item.code} unit={r.unit} leadWeeks={r.leadWeeks ?? 0} vendor={r.vendorLabel} today={TODAY} />
+        )}
       </div>
 
-      {/* Three key numbers first, then one line of math. */}
+      <HandledNotes r={r} />
+
+      {/* Three key numbers first, then one line of math (D30). */}
       <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <KeyNumber
-            label="Runs out"
-            value={day(item.runsOut)}
-            sub={lateQty > 0 ? "without the late order" : undefined}
-            info={INFO.runsOut}
-          />
-          <KeyNumber label="New order arrives" value={day(item.earliestArrival)} sub="if ordered today" info={INFO.arrives} />
-          <KeyNumber
-            label="Short by"
-            value={`${num(item.shortBy)} ${item.unit}`}
-            sub={`incl. ${item.extraWeeks} weeks extra`}
-            info={INFO.shortBy}
-          />
-        </div>
-        <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
-          {num(item.weekly)} a week × {cover} weeks − {num(onHand)} on hand − {num(onTimeQty)} on the way ={" "}
-          {num(item.shortBy)} {item.unit} short
-        </p>
-        {lateQty > 0 && (
-          <p className="mt-2 text-sm text-amber-800">
-            Not counting late {item.incoming.find((p) => p.late)?.po} ({num(lateQty)} {item.unit}), arrival unknown.
+        {canOrder ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <KeyNumber
+                label="Runs out"
+                value={r.runsOut ? day(r.runsOut) : `Lasts past ${day(addDays(TODAY, 7 * r.coverWeeks!))}`}
+                sub={late.length ? "without the late order" : undefined}
+                info={INFO.runsOut}
+              />
+              <KeyNumber label="New order arrives" value={day(r.earliestArrival!)} sub="if ordered today" info={INFO.arrives} />
+              <KeyNumber
+                label="Short by"
+                value={r.shortBy > 0 ? `${num(r.shortBy)} ${r.unit}` : "Nothing"}
+                sub={r.shortBy > 0 ? shortNote(r) : `covered, incl. ${r.extraWeeks} weeks extra`}
+                info={INFO.shortBy}
+              />
+            </div>
+            <Formula r={r} />
+            {late.length > 0 && (
+              <p className="mt-2 text-sm text-amber-800">
+                Not counting late {late.map((l) => `${l.ref} (${num(l.qty)} ${r.unit})`).join(", ")}, arrival unknown.
+                {r.shortByWithLate === 0 && " If it arrives, it covers the gap."}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="text-base">
+            {r.dead
+              ? "Old-system or discontinued item: the app never suggests ordering it."
+              : r.demand.stopped
+                ? `No sales since ${r.demand.lastSale ? dayYear(r.demand.lastSale) : "the start of the data"}, so the app doesn't suggest ordering it.`
+                : "No lead time for this vendor, so the app can't plan an order."}
           </p>
         )}
       </section>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card title="What we have" total={`${num(onHand)} ${item.unit}`}>
-          <MiniTable
-            head={["Where", "Qty", "Expires"]}
-            rows={item.lots.map((l) => [
-              <span key="w">
-                {l.location}
-                <span className="block text-xs text-neutral-500">Lot {l.lot}</span>
-              </span>,
-              num(l.qty),
-              dayYear(l.expires),
-            ])}
-          />
-          <p className="mt-2 text-xs text-neutral-500">
-            {item.notCounted.length === 0
-              ? "Nothing on hold or damaged for this item."
-              : item.notCounted.map((n) => `${n.reason}: ${num(n.qty)} (not counted)`).join(" · ")}
-          </p>
-        </Card>
+        <WhatWeHave r={r} />
+        <WhatWeSell r={r} />
+        <WhatsComing r={r} />
+      </div>
 
-        <Card title="What we sell" total={`${num(item.weekly)} a week`}>
-          <ul className="space-y-1 text-sm">
-            <li className="flex justify-between">
-              <span>Last 8 weeks</span>
-              <span>{num(item.last8Avg)} a week</span>
+      {r.weeks.length > 0 && <WeekByWeek r={r} />}
+    </>
+  );
+}
+
+// "46 a week × 14 weeks − 90 on hand − 0 on the way = 554 cases short", up to the worst week (D32).
+function Formula({ r }: { r: ItemResult }) {
+  if (r.shortBy === 0) return null;
+  const k = worstWeek(r.weeks);
+  const upTo = r.weeks.slice(0, k + 1);
+  const planned = sum(upTo.map((w) => w.planned));
+  const arriving = sum(upTo.map((w) => w.arriving));
+  const expiring = sum(upTo.map((w) => w.expiring));
+  const simple = upTo.every((w) => w.planned === r.demand.weekly);
+  const sales = simple ? `${num(r.demand.weekly)} a week × ${k + 1} weeks` : `${num(planned)} planned over ${k + 1} weeks`;
+  return (
+    <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
+      {sales}
+      {expiring > 0 && ` + ${num(expiring)} expiring`} − {num(r.onHand)} on hand − {num(arriving)} on the way ={" "}
+      {num(r.shortBy)} {r.unit} short
+    </p>
+  );
+}
+
+function lotTag(expiry: string | null, soon: Map<string, string>, key: string) {
+  if (!expiry) return null;
+  if (expiry < TODAY) return <Tag tone="gray">Expired</Tag>;
+  if (expiry < addMonths(TODAY, SIX_MONTH_LINE_MONTHS)) return <Tag tone="dark">Under 6 months</Tag>;
+  const crosses = soon.get(key);
+  if (crosses) return <Tag tone="light">Under 6 months by {day(crosses)}</Tag>;
+  return null;
+}
+
+function WhatWeHave({ r }: { r: ItemResult }) {
+  const soon = new Map(r.stuck.soonUnderSix.map((l) => [`${l.location}|${l.lotNo}`, l.crossesOn]));
+  const lots = [...r.stock.sellable, ...r.stock.expired].sort((a, b) =>
+    (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
+  );
+  const atHarbor = sum(r.stock.sellable.filter((l) => l.location === HARBOR).map((l) => l.qty));
+
+  return (
+    <Card title="What we have" total={`${num(r.onHand)} ${r.unit}`}>
+      {lots.length === 0 ? (
+        <p className="text-sm text-neutral-500">No sellable stock.</p>
+      ) : (
+        <MiniTable
+          head={["Where", "Qty", "Expires"]}
+          rows={lots.map((l) => [
+            <span key="w">
+              {locationName(l.location)}
+              <span className="block text-xs text-neutral-500">Lot {l.lotNo ?? "—"}</span>
+              {l.note && <span className="block text-xs text-neutral-500">{l.note}</span>}
+            </span>,
+            <span key="q">
+              {num(l.qty)}
+              <span className="block text-xs text-neutral-500">{money(l.value)}</span>
+            </span>,
+            <span key="e">
+              {l.expiryDate ? dayYear(l.expiryDate) : "—"}
+              <span className="block">{lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}</span>
+            </span>,
+          ])}
+        />
+      )}
+      <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+        {r.stock.expired.length > 0 && <li>Expired lots aren&apos;t counted in {num(r.onHand)}.</li>}
+        {r.stock.notCounted.map((n, i) => (
+          <li key={i}>
+            {locationName(n.location)}: {num(n.qty)} {r.unit} (not counted)
+          </li>
+        ))}
+        {r.harborTooLong && (
+          <li className="text-orange-800">
+            {num(atHarbor)} {r.unit} at Harbor, paying storage.{" "}
+            {r.harborTooLong.weeksOfCover !== null
+              ? `${r.harborTooLong.weeksOfCover} weeks of stock; we need about ${r.coverWeeks}.`
+              : "Not selling."}
+          </li>
+        )}
+        {r.flags
+          .filter((f) => !f.includes("listed twice"))
+          .map((f) => (
+            <li key={f} className="text-amber-800">
+              Data issue: {f}
             </li>
-            <li className="flex justify-between font-medium">
-              <span className="inline-flex items-center gap-1">
-                Same weeks last year
-                <InfoTip text={`We use the higher of the two, so a slow October doesn't hide the holidays. Last year: ${item.lastYearNote}.`} />
-              </span>
-              <span>{num(item.lastYearAvg)} a week ✓</span>
-            </li>
-          </ul>
-          <h3 className="mt-4 text-sm font-medium">Booked, not shipped yet</h3>
+          ))}
+        {r.stock.notCounted.length === 0 && r.stock.flags.length === 0 && <li>Nothing on hold or damaged.</li>}
+      </ul>
+    </Card>
+  );
+}
+
+function WhatWeSell({ r }: { r: ItemResult }) {
+  const d = r.demand;
+  const recentWins = Math.round(d.recentAvg) >= Math.round(d.lastYearAvg);
+  const bookedWeeks = r.weeks.filter((w) => w.booked > 0);
+  return (
+    <Card title="What we sell" total={d.stopped ? "Not selling" : `${num(d.weekly)} a week`}>
+      <ul className="space-y-1 text-sm">
+        <li className={`flex justify-between ${recentWins && !d.stopped ? "font-medium" : ""}`}>
+          <span>Last 8 weeks</span>
+          <span>
+            {num(d.recentAvg)} a week{recentWins && !d.stopped && " ✓"}
+          </span>
+        </li>
+        <li className={`flex justify-between ${!recentWins && !d.stopped ? "font-medium" : ""}`}>
+          <span className="inline-flex items-center gap-1">
+            Same weeks last year
+            <InfoTip
+              text={`We use the higher of the two, so a slow October doesn't hide the holidays. Last year: ${dayYear(d.lastYearFrom)} to ${dayYear(d.lastYearTo)}. Weeks with no sales are skipped (we were out of stock).`}
+            />
+          </span>
+          <span>
+            {num(d.lastYearAvg)} a week{!recentWins && !d.stopped && " ✓"}
+          </span>
+        </li>
+      </ul>
+      {d.stopped && (
+        <p className="mt-1 text-xs text-neutral-600">
+          No sales in the last 8 weeks{d.lastSale ? ` (last sale ${dayYear(d.lastSale)})` : ""}.
+        </p>
+      )}
+
+      <h3 className="mt-4 text-sm font-medium">Booked, not shipped yet</h3>
+      {r.booked.length === 0 ? (
+        <p className="text-sm text-neutral-500">None.</p>
+      ) : (
+        <>
           <MiniTable
             head={[
               "Week of",
@@ -148,89 +275,95 @@ function Detail({ item }: { item: ItemDetail }) {
                 <InfoTip text="The bigger of booked orders and usual sales, so nothing is counted twice." alignRight />
               </span>,
             ]}
-            rows={item.weeks
-              .filter((w) => w.booked > 0)
-              .map((w) => [day(w.start), num(w.booked), num(Math.max(w.booked, w.demand))])}
+            rows={bookedWeeks.map((w) => [day(w.start), num(w.booked), num(w.planned)])}
           />
           <details className="mt-1 text-sm">
-            <summary className="cursor-pointer text-xs text-navy-600">
-              Show {item.booked.length} orders
-            </summary>
+            <summary className="cursor-pointer text-xs text-navy-600">Show {r.booked.length} orders</summary>
             <MiniTable
               head={["Ships", "Customer", "Qty"]}
-              rows={item.booked.map((b) => [day(b.ship), b.customer, num(b.qty)])}
+              rows={r.booked.map((b) => [day(b.shipDate), b.customer, num(b.qty)])}
             />
           </details>
-        </Card>
+        </>
+      )}
+    </Card>
+  );
+}
 
-        <Card title="What's coming" total={`${num(lateQty + onTimeQty)} ${item.unit}`}>
-          {item.incoming.map((p) => (
-            <div key={p.po} className="text-sm">
-              <p className="font-medium">
-                {p.po} · {num(p.qty)} {item.unit}
-                {p.late && (
-                  <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 ring-1 ring-amber-200">
-                    Late, arrival unknown
-                  </span>
-                )}
-              </p>
-              <ul className="mt-1 space-y-0.5 text-neutral-600">
-                <li>Ordered {dayYear(p.ordered)}</li>
-                <li>
-                  Our estimate: {dayYear(p.ourEstimate)} (ordered + {item.leadWeeks} weeks)
-                </li>
+function WhatsComing({ r }: { r: ItemResult }) {
+  const total = sum(r.incoming.map((i) => i.qty));
+  return (
+    <Card title="What's coming" total={`${num(total)} ${r.unit}`}>
+      {r.incoming.length === 0 && <p className="text-sm text-neutral-500">Nothing on order.</p>}
+      <div className="space-y-3">
+        {r.incoming.map((p) => (
+          <div key={p.ref + p.ordered} className="text-sm">
+            <p className="font-medium">
+              {p.ref} · {num(p.qty)} {r.unit}
+              {p.late && <Tag tone="amber">Late, arrival unknown</Tag>}
+              {p.source === "phone" && <Tag tone="gray">You told the app</Tag>}
+            </p>
+            <ul className="mt-1 space-y-0.5 text-neutral-600">
+              <li>Ordered {dayYear(p.ordered)}</li>
+              <li>
+                Our estimate: {dayYear(p.estimate)} (ordered + {r.leadWeeks} weeks)
+              </li>
+              {p.blueTideDue && (
                 <li className="inline-flex items-center gap-1">
                   BlueTide date: {dayYear(p.blueTideDue)}
                   <InfoTip text={INFO.wasDue} alignRight />
                 </li>
-              </ul>
-            </div>
-          ))}
-          {item.incoming.length === 0 && <p className="text-sm text-neutral-500">Nothing on order.</p>}
-        </Card>
+              )}
+            </ul>
+          </div>
+        ))}
       </div>
-
-      <details className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-        <summary className="cursor-pointer text-sm font-medium text-navy-800">
-          Week by week (next {cover} weeks)
-        </summary>
-        <table className="mt-3 w-full text-sm">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-              <th className="py-1">Week of</th>
-              <th>Usual sales</th>
-              <th>Booked</th>
-              <th>Arriving</th>
-              <th>Stock at end of week</th>
-            </tr>
-          </thead>
-          <tbody>
-            {item.weeks.map((w) => (
-              <tr key={w.start} className="border-b border-neutral-100">
-                <td className="py-1">{day(w.start)}</td>
-                <td>{num(w.demand)}</td>
-                <td>{w.booked ? num(w.booked) : "—"}</td>
-                <td>{w.arriving ? num(w.arriving) : "—"}</td>
-                <td className={w.endStock < 0 ? "font-medium text-red-700" : ""}>{num(w.endStock)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-neutral-500">
-          Red means we&apos;d be short that week.
-        </p>
-      </details>
-    </>
+      {r.flags
+        .filter((f) => f.includes("listed twice"))
+        .map((f) => (
+          <p key={f} className="mt-2 text-xs text-neutral-600">
+            {f}
+          </p>
+        ))}
+    </Card>
   );
 }
 
-const INFO = {
-  runsOut: "The day we run out at our usual weekly sales, counting stock in New Bedford, Providence and Harbor.",
-  arrives: "Today plus how long this vendor really takes.",
-  shortBy: "How much more we need to last until a new order arrives, plus extra in case it's late.",
-  wasDue:
-    "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
-};
+function WeekByWeek({ r }: { r: ItemResult }) {
+  const anyExpiring = r.weeks.some((w) => w.expiring > 0);
+  return (
+    <details className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
+      <summary className="cursor-pointer text-sm font-medium text-navy-800">
+        Week by week (next {r.weeks.length} weeks)
+      </summary>
+      <table className="mt-3 w-full text-sm">
+        <thead>
+          <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
+            <th className="py-1">Week of</th>
+            <th>Usual sales</th>
+            <th>Booked</th>
+            <th>Arriving</th>
+            {anyExpiring && <th>Expiring</th>}
+            <th>Stock at end of week</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.weeks.map((w) => (
+            <tr key={w.start} className="border-b border-neutral-100">
+              <td className="py-1">{day(w.start)}</td>
+              <td>{num(w.usual)}</td>
+              <td>{w.booked ? num(w.booked) : "—"}</td>
+              <td>{w.arriving ? num(w.arriving) : "—"}</td>
+              {anyExpiring && <td>{w.expiring ? num(w.expiring) : "—"}</td>}
+              <td className={w.endStock < 0 ? "font-medium text-red-700" : ""}>{num(w.endStock)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-neutral-500">Red means we&apos;d be short that week.</p>
+    </details>
+  );
+}
 
 function KeyNumber({ label, value, sub, info }: { label: string; value: string; sub?: string; info: string }) {
   return (
@@ -243,6 +376,16 @@ function KeyNumber({ label, value, sub, info }: { label: string; value: string; 
       {sub && <p className="text-xs text-neutral-500">{sub}</p>}
     </div>
   );
+}
+
+function Tag({ tone, children }: { tone: "gray" | "dark" | "light" | "amber"; children: React.ReactNode }) {
+  const style = {
+    gray: "bg-neutral-100 text-neutral-700 ring-neutral-300",
+    dark: "bg-orange-50 text-orange-800 ring-orange-300",
+    light: "bg-amber-50 text-orange-600 ring-orange-200",
+    amber: "bg-amber-50 text-amber-800 ring-amber-200",
+  }[tone];
+  return <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs font-normal ring-1 ${style}`}>{children}</span>;
 }
 
 function Card({ title, total, children }: { title: string; total: string; children: React.ReactNode }) {
@@ -270,9 +413,9 @@ function MiniTable({ head, rows }: { head: React.ReactNode[]; rows: React.ReactN
         </tr>
       </thead>
       <tbody>
-        {rows.map((r, i) => (
+        {rows.map((row, i) => (
           <tr key={i} className="border-b border-neutral-100 last:border-0">
-            {r.map((c, j) => (
+            {row.map((c, j) => (
               <td key={j} className="py-1 pr-2 align-top">
                 {c}
               </td>
