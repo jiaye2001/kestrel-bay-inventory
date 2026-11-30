@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import InfoTip from "./info-tip";
+import { addMonths } from "@/lib/calc";
+import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/lib/config";
 import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
 
 type Tab = "order" | "late" | "stuck" | "handled";
@@ -12,22 +14,33 @@ const num = (n: number) => n.toLocaleString("en-US");
 const day = (iso: string | null) =>
   iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
 
-// One-sentence rules shown behind the ⓘ next to column headers.
+// One-sentence rules shown behind the ⓘ next to column headers. Numbers come from
+// lib/config.ts, so changing a rule there also changes what the screen says.
+const regions = Object.values(VENDORS);
+const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
+const extraByWeeks = [...new Set(regions.map((v) => v.extraWeeks))]
+  .sort((a, b) => b - a)
+  .map((w) => `${w} ${w === 1 ? "week" : "weeks"} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`);
+const sixMonthLine = new Date(addMonths(TODAY, SIX_MONTH_LINE_MONTHS) + "T00:00:00Z").toLocaleDateString("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 const INFO = {
-  runsOut:
-    "The day we run out at our usual weekly sales. Counts stock in New Bedford, Providence and Harbor. Stock on hold or damaged isn't counted.",
-  arrives: "Today plus how long this vendor really takes: Vietnam 12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3.",
-  shortBy:
-    "How much more we need to last until a new order arrives, plus extra in case it's late (2 weeks for Vietnam and Chile, 1 week for the others).",
+  runsOut: `The day we run out at our usual weekly sales. Counts stock in ${list(
+    SELLABLE_LOCATIONS.map((l) => LOCATION_NAMES[l]),
+  )}. Stock on hold or damaged isn't counted.`,
+  arrives: `Today plus how long this vendor really takes: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
+  shortBy: `How much more we need to last until a new order arrives, plus extra in case it's late (${extraByWeeks.join("; ")}).`,
   runsOutWithout: "When stock runs out if this late order doesn't show up.",
   wasDue:
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
   value:
     "What we paid for these cases. The red line is what will expire before it sells at our usual pace, oldest cases first: money lost unless we discount.",
-  underSix:
-    "Less than 6 months left before it expires (before May 16, 2027). Customers won't buy it at full price.",
-  soonUnderSix:
-    "At our usual sales pace, these cases will reach 6 months left before we sell them. Oldest cases sell first.",
+  underSix: `Less than ${SIX_MONTH_LINE_MONTHS} months left before it expires (before ${sixMonthLine}). Customers won't buy it at full price.`,
+  soonUnderSix: `At our usual sales pace, these cases will reach ${SIX_MONTH_LINE_MONTHS} months left before we sell them. Oldest cases sell first.`,
   expired: "Past its expiry date. Can't be sold.",
 };
 

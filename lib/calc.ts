@@ -305,17 +305,20 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
   // Phone orders Dana entered. A BlueTide PO (open or already received) for the same
   // item, placed 0–10 days after the phone order, means it's now in BlueTide: drop ours.
   const matches: PhoneMatch[] = [];
+  const usedPos = new Set<string>(); // one BlueTide PO replaces at most one phone order
   for (const h of handled) {
     if (h.itemCode !== item.code || h.kind !== "ordered" || !h.qty || !h.orderDate) continue;
     const match = pos.find(
       (po) =>
         po.itemCode === item.code &&
         po.status !== "Cancelled" &&
+        !usedPos.has(po.poNo) &&
         !h.rejectedPos.includes(po.poNo) &&
         daysBetween(h.orderDate!, po.orderDate) >= 0 &&
         daysBetween(h.orderDate!, po.orderDate) <= AUTO_MATCH_DAYS,
     );
     if (match) {
+      usedPos.add(match.poNo);
       matches.push({ handledId: h.id, po: match.poNo, poOrdered: match.orderDate });
       continue;
     }

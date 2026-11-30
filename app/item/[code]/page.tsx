@@ -219,9 +219,11 @@ function Formula({ r }: { r: ItemResult }) {
   const arriving = sum(upTo.map((w) => w.arriving));
   const expiring = sum(upTo.map((w) => w.expiring));
   const simple = upTo.every((w) => w.planned === r.demand.weekly);
-  const sales = simple ? `${num(r.demand.weekly)} a week × ${k + 1} weeks` : `${num(planned)} planned over ${k + 1} weeks`;
+  const sales = simple
+    ? `${num(r.demand.weekly)} a week × ${k + 1} weeks`
+    : `${num(planned)} expected sales over ${k + 1} weeks`;
   return (
-    <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
+    <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 text-base font-medium text-navy-900">
       {sales}
       {expiring > 0 && ` + ${num(expiring)} expiring`} − {num(r.onHand)} on hand − {num(arriving)} arriving in time ={" "}
       {num(r.shortBy)} {r.unit} short
@@ -301,7 +303,7 @@ function WhatWeHave({ r }: { r: ItemResult }) {
               Data issue: {f}
             </li>
           ))}
-        {r.stock.notCounted.length === 0 && r.stock.flags.length === 0 && <li>Nothing on hold or damaged.</li>}
+        {r.stock.notCounted.length === 0 && <li>Nothing on hold or damaged.</li>}
       </ul>
     </Card>
   );
