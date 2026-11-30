@@ -232,7 +232,12 @@ function HandledTab({ rows }: { rows: HandledRow[] }) {
               rows: rows.map((r, i) => ({
                 key: r.code + i,
                 border: "border-neutral-400",
-                cells: [<ItemLink key="i" code={r.code} name={r.name} />, r.said, day(r.until), r.note || "—"],
+                cells: [
+                  <ItemLink key="i" code={r.code} name={r.name} />,
+                  r.said,
+                  r.until ? day(r.until) : "Until it shows up in BlueTide",
+                  r.note || "—",
+                ],
               })),
             },
           ]}

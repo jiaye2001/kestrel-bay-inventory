@@ -101,6 +101,8 @@ function Detail({ r }: { r: ItemResult }) {
 
       <HandledNotes r={r} />
 
+      {(r.stuckValue > 0 || r.harborTooLong) && <StuckSummary r={r} />}
+
       {/* Three key numbers first, then one line of math (D30). */}
       <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
         {canOrder ? (
@@ -150,6 +152,41 @@ function Detail({ r }: { r: ItemResult }) {
   );
 }
 
+// Why this item is on "Stuck with", in three numbers (same columns as the Monday screen).
+function StuckSummary({ r }: { r: ItemResult }) {
+  const under = sum(r.stuck.underSix.map((l) => l.qty));
+  const soon = sum(r.stuck.soonUnderSix.map((l) => l.unsold));
+  const expired = sum(r.stuck.expired.map((l) => l.qty));
+  const atHarbor = sum(r.stock.sellable.filter((l) => l.location === HARBOR).map((l) => l.qty));
+  return (
+    <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-orange-200">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <KeyNumber label="Stuck with" value={money(r.stuckValue)} sub="what we paid" info="What we paid for the cases below." />
+        <KeyNumber
+          label="Expiry problem"
+          value={under ? `${num(under)} ${r.unit}` : soon ? `${num(soon)} ${r.unit}` : `${num(expired)} ${r.unit}`}
+          sub={under ? "under 6 months left" : soon ? "will be under 6 months before they sell" : "already expired"}
+          info="Customers won't buy frozen with less than 6 months left."
+        />
+        <KeyNumber
+          label="At Harbor"
+          value={atHarbor ? `${num(atHarbor)} ${r.unit}` : "None"}
+          sub={
+            r.harborTooLong
+              ? r.harborTooLong.weeksOfCover !== null
+                ? `${r.harborTooLong.weeksOfCover} weeks of stock; we need about ${r.coverWeeks}`
+                : "not selling"
+              : atHarbor
+                ? "paying storage"
+                : undefined
+          }
+          info="Harbor Cold Storage charges by the pallet every month."
+        />
+      </div>
+    </section>
+  );
+}
+
 // "46 a week × 14 weeks − 90 on hand − 0 on the way = 554 cases short", up to the worst week (D32).
 function Formula({ r }: { r: ItemResult }) {
   if (r.shortBy === 0) return null;
@@ -163,7 +200,7 @@ function Formula({ r }: { r: ItemResult }) {
   return (
     <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
       {sales}
-      {expiring > 0 && ` + ${num(expiring)} expiring`} − {num(r.onHand)} on hand − {num(arriving)} on the way ={" "}
+      {expiring > 0 && ` + ${num(expiring)} expiring`} − {num(r.onHand)} on hand − {num(arriving)} arriving in time ={" "}
       {num(r.shortBy)} {r.unit} short
     </p>
   );
@@ -315,6 +352,9 @@ function WhatsComing({ r }: { r: ItemResult }) {
               <li>
                 Our estimate: {dayYear(p.estimate)} (ordered + {r.leadWeeks} weeks)
               </li>
+              <li className={p.late ? "text-amber-800" : "text-neutral-500"}>
+                {p.late ? "Not counted: arrival unknown" : `Counted from ${day(p.estimate)}`}
+              </li>
               {p.blueTideDue && (
                 <li className="inline-flex items-center gap-1">
                   BlueTide date: {dayYear(p.blueTideDue)}
@@ -349,6 +389,7 @@ function WeekByWeek({ r }: { r: ItemResult }) {
             <th className="py-1">Week of</th>
             <th>Usual sales</th>
             <th>Booked</th>
+            <th>We plan for</th>
             <th>Arriving</th>
             {anyExpiring && <th>Expiring</th>}
             <th>Stock at end of week</th>
@@ -360,6 +401,7 @@ function WeekByWeek({ r }: { r: ItemResult }) {
               <td className="py-1">{day(w.start)}</td>
               <td>{num(w.usual)}</td>
               <td>{w.booked ? num(w.booked) : "—"}</td>
+              <td className={w.planned > w.usual ? "font-medium" : ""}>{num(w.planned)}</td>
               <td>{w.arriving ? num(w.arriving) : "—"}</td>
               {anyExpiring && <td>{w.expiring ? num(w.expiring) : "—"}</td>}
               <td className={w.endStock < 0 ? "font-medium text-red-700" : ""}>{num(w.endStock)}</td>
@@ -367,7 +409,9 @@ function WeekByWeek({ r }: { r: ItemResult }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-neutral-500">Red means we&apos;d be short that week.</p>
+      <p className="mt-2 text-xs text-neutral-500">
+        We plan for the bigger of usual sales and booked orders. Red means we&apos;d be short that week.
+      </p>
     </details>
   );
 }

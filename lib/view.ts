@@ -48,7 +48,7 @@ export type HandledRow = {
   code: string;
   name: string;
   said: string; // "I ordered 600 cases on Nov 12" / "I know about it"
-  until: string | null; // when "I know about it" stops hiding the item
+  until: string | null; // when "I know about it" ends; null for phone orders
   note: string;
 };
 
