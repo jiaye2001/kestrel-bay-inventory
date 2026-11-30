@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import InfoTip from "./info-tip";
 import ItemSearch, { type SearchItem } from "./item-search";
+import DownloadButton from "./download";
 import { addMonths } from "@/lib/calc";
 import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/lib/config";
 import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
@@ -225,6 +226,11 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
             { value: "vendor", label: "Vendor" },
           ]}
         />
+        <DownloadButton
+          file={`kestrel-bay-order-now-${TODAY}.csv`}
+          header={["Item", "Name", "Vendor", "Runs out", "Short before a new order can land", "Arrives if ordered today", "Order at least", "Unit", "Handled"]}
+          rows={sorted.map((r) => [r.code, r.name, r.vendor, r.runsOut, r.missedBefore, r.earliestArrival, r.orderAtLeast, r.unit, r.handled])}
+        />
       </TabIntro>
       <SplitTable
         rows={sorted}
@@ -245,7 +251,15 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
 function HandledTab({ rows }: { rows: HandledRow[] }) {
   return (
     <>
-      <TabIntro text="Everything you told the app. Phone orders stay here until they show up in BlueTide, so this is also your list of confirmations to chase." />
+      <TabIntro text="Everything you told the app. Phone orders stay here until they show up in BlueTide, so this is also your list of confirmations to chase.">
+        {rows.length > 0 && (
+          <DownloadButton
+            file={`kestrel-bay-your-notes-${TODAY}.csv`}
+            header={["Item", "Name", "You said", "Until", "Note"]}
+            rows={rows.map((r) => [r.code, r.name, r.said, r.until ?? "Until it shows up in BlueTide", r.note])}
+          />
+        )}
+      </TabIntro>
       {rows.length === 0 ? (
         <p className="text-sm text-neutral-600">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
       ) : (
@@ -275,7 +289,13 @@ function HandledTab({ rows }: { rows: HandledRow[] }) {
 function LateTab({ rows }: { rows: LateRow[] }) {
   return (
     <>
-      <TabIntro text="Only OK if an overdue order arrives. Arrival date unknown." />
+      <TabIntro text="Only OK if an overdue order arrives. Arrival date unknown.">
+        <DownloadButton
+          file={`kestrel-bay-late-shipment-${TODAY}.csv`}
+          header={["Item", "Name", "Vendor", "Left", "Runs out without it", "Covered only by", "Late order qty", "BlueTide date", "Unit", "Handled"]}
+          rows={rows.map((r) => [r.code, r.name, r.vendor, r.onHand, r.runsOut, r.po, r.poQty, r.poDue, r.unit, r.handled])}
+        />
+      </TabIntro>
       <SplitTable
         rows={rows}
         empty="Nothing depends on a late order."
@@ -426,6 +446,11 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
             { value: "urgent", label: "Most urgent" },
             { value: "expiry", label: "Expires first" },
           ]}
+        />
+        <DownloadButton
+          file={`kestrel-bay-stuck-with-${TODAY}.csv`}
+          header={["Item", "Name", "Vendor", "Value ($)", "Expires unsold ($)", "Under 6 months", "Soon under 6 months", "Expired", "Unit", "Where", "Note", "Handled"]}
+          rows={sorted.map((r) => [r.code, r.name, r.vendor, r.value, r.expiresUnsold.value, r.underSix, r.soonUnderSix, r.expired, r.unit, r.where, r.note, r.handled])}
         />
       </TabIntro>
       <Legend />
