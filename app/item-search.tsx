@@ -32,7 +32,7 @@ export default function ItemSearch({ items }: { items: SearchItem[] }) {
         e.preventDefault();
         go(text);
       }}
-      className="relative"
+      className="relative w-full sm:w-[26rem]"
     >
       <label htmlFor="item-search" className="sr-only">
         Find an item
@@ -49,7 +49,7 @@ export default function ItemSearch({ items }: { items: SearchItem[] }) {
           // Picking a suggestion fills in "CODE · NAME": go straight there.
           if (v.includes(" · ") && items.some((i) => `${i.code} · ${i.name}` === v)) go(v);
         }}
-        className="w-64 max-w-full rounded-md bg-white px-3 py-1.5 text-base text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-navy-100"
+        className="w-full rounded-md bg-white px-3 py-1.5 text-base text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-navy-100"
       />
       <datalist id="item-search-list">
         {items.map((i) => (
