@@ -48,7 +48,7 @@ export default function MondayScreen(props: {
     { id: "order", label: "Order now", badge: String(todo(props.orderNow).length), dot: "bg-red-600" },
     { id: "late", label: "Late shipment", badge: String(todo(props.lateShipment).length), dot: "bg-yellow-400" },
     { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-400" },
-    { id: "handled", label: "Handled", badge: String(props.handled.length), dot: "bg-neutral-400" },
+    { id: "handled", label: "Your notes", badge: String(props.handled.length), dot: "bg-neutral-400" },
   ];
 
   return (
@@ -221,7 +221,7 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
 function HandledTab({ rows }: { rows: HandledRow[] }) {
   return (
     <>
-      <TabIntro text="Everything you told the app: phone orders not in BlueTide yet, and items you marked as handled (for 7 days)." />
+      <TabIntro text="Everything you told the app. Phone orders stay here until they show up in BlueTide, so this is also your list of confirmations to chase." />
       {rows.length === 0 ? (
         <p className="text-sm text-neutral-500">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
       ) : (

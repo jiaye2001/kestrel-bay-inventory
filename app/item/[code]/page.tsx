@@ -105,7 +105,13 @@ function Detail({ r }: { r: ItemResult }) {
 
       {/* Three key numbers first, then one line of math (D30). */}
       <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-        {canOrder ? (
+        {canOrder && r.shortBy === 0 ? (
+          // Not short: one sentence instead of three big numbers (D37).
+          <p className="text-base">
+            <b>No need to order.</b> {num(r.onHand)} {r.unit} is {coverText(r)}. A new order takes {r.leadWeeks}{" "}
+            weeks.
+          </p>
+        ) : canOrder ? (
           <>
             <div className="grid gap-3 sm:grid-cols-3">
               <KeyNumber
@@ -150,6 +156,13 @@ function Detail({ r }: { r: ItemResult }) {
       {r.weeks.length > 0 && <WeekByWeek r={r} />}
     </>
   );
+}
+
+// "about 36 weeks of sales" (or "more than a year of sales")
+function coverText(r: ItemResult): string {
+  const weeks = r.demand.weekly > 0 ? Math.round(r.onHand / r.demand.weekly) : null;
+  if (weeks === null || weeks > 52) return "more than a year of sales";
+  return `about ${weeks} ${weeks === 1 ? "week" : "weeks"} of sales`;
 }
 
 // Why this item is on "Stuck with", in three numbers (same columns as the Monday screen).
@@ -260,7 +273,7 @@ function WhatWeHave({ r }: { r: ItemResult }) {
               {l.expiryDate ? dayYear(l.expiryDate) : "—"}
               <span className="block">{lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}</span>
               {unsold.get(`${l.location}|${l.lotNo}`) && (
-                <span className="block text-xs text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
+                <span className="mt-1 block text-xs text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
               )}
             </span>,
           ])}
