@@ -22,7 +22,8 @@ const INFO = {
   runsOutWithout: "When stock runs out if this late order doesn't show up.",
   wasDue:
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
-  value: "What we paid for these cases.",
+  value:
+    "What we paid for these cases. The red line is what will expire before it sells at our usual pace, oldest cases first: money lost unless we discount.",
   underSix:
     "Less than 6 months left before it expires (before May 16, 2027). Customers won't buy it at full price.",
   soonUnderSix:
@@ -365,7 +366,12 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
               )}
             </span>
           </span>,
-          <b key="v">{money(r.value)}</b>,
+          <span key="v">
+            <b>{money(r.value)}</b>
+            {r.expiresUnsold.value > 0 && (
+              <span className="block text-xs text-red-700">~{money(r.expiresUnsold.value)} expires unsold</span>
+            )}
+          </span>,
           <Qty key="u" n={r.underSix} unit={r.unit} color="text-orange-700" />,
           <Qty key="s" n={r.soonUnderSix} unit={r.unit} color="text-orange-500" />,
           <Qty key="e" n={r.expired} unit={r.unit} color="text-neutral-600" />,

@@ -7,7 +7,7 @@ import HandledForm from "./handled-form";
 import HandledNotes from "./handled-notes";
 import InfoTip from "../../info-tip";
 import { loadData } from "@/lib/db";
-import { addDays, addMonths, calcItem, locationName, worstWeek, type ItemResult } from "@/lib/calc";
+import { addDays, addMonths, calcItem, locationName, parsePackSize, worstWeek, type ItemResult } from "@/lib/calc";
 import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/lib/config";
 import { shortNote } from "@/lib/view";
 
@@ -161,7 +161,17 @@ function StuckSummary({ r }: { r: ItemResult }) {
   return (
     <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-orange-200">
       <div className="grid gap-3 sm:grid-cols-3">
-        <KeyNumber label="Stuck with" value={money(r.stuckValue)} sub="what we paid" info="What we paid for the cases below." />
+        <KeyNumber
+          label="Stuck with"
+          value={money(r.stuckValue)}
+          sub={
+            r.expiresUnsold.qty > 0
+              ? `~${num(r.expiresUnsold.qty)} ${r.unit} (${money(r.expiresUnsold.value)}) expire before they sell`
+              : "what we paid"
+          }
+          subTone={r.expiresUnsold.qty > 0 ? "red" : undefined}
+          info="What we paid for these cases. The second line is what will expire before it sells at our usual pace, oldest first: money lost unless we discount."
+        />
         <KeyNumber
           label="Expiry problem"
           value={under ? `${num(under)} ${r.unit}` : soon ? `${num(soon)} ${r.unit}` : `${num(expired)} ${r.unit}`}
@@ -217,13 +227,20 @@ function lotTag(expiry: string | null, soon: Map<string, string>, key: string) {
 
 function WhatWeHave({ r }: { r: ItemResult }) {
   const soon = new Map(r.stuck.soonUnderSix.map((l) => [`${l.location}|${l.lotNo}`, l.crossesOn]));
+  const unsold = new Map(r.expiresUnsold.lots.map((l) => [`${l.location}|${l.lotNo}`, l.unsold]));
+  // Case items with a readable pack size also show pounds, for checking (no unit switch: D36).
+  const lbPerCase = r.unit === "cases" ? parsePackSize(r.item.packSize) : null;
   const lots = [...r.stock.sellable, ...r.stock.expired].sort((a, b) =>
     (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
   );
   const atHarbor = sum(r.stock.sellable.filter((l) => l.location === HARBOR).map((l) => l.qty));
 
   return (
-    <Card title="What we have" total={`${num(r.onHand)} ${r.unit}`}>
+    <Card
+      title="What we have"
+      total={`${num(r.onHand)} ${r.unit}`}
+      sub={lbPerCase && r.onHand > 0 ? `≈ ${num(r.onHand * lbPerCase)} lb (${lbPerCase} lb a case)` : undefined}
+    >
       {lots.length === 0 ? (
         <p className="text-sm text-neutral-500">No sellable stock.</p>
       ) : (
@@ -242,6 +259,9 @@ function WhatWeHave({ r }: { r: ItemResult }) {
             <span key="e">
               {l.expiryDate ? dayYear(l.expiryDate) : "—"}
               <span className="block">{lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}</span>
+              {unsold.get(`${l.location}|${l.lotNo}`) && (
+                <span className="block text-xs text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
+              )}
             </span>,
           ])}
         />
@@ -416,7 +436,19 @@ function WeekByWeek({ r }: { r: ItemResult }) {
   );
 }
 
-function KeyNumber({ label, value, sub, info }: { label: string; value: string; sub?: string; info: string }) {
+function KeyNumber({
+  label,
+  value,
+  sub,
+  info,
+  subTone,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  info: string;
+  subTone?: "red";
+}) {
   return (
     <div className="rounded-lg bg-neutral-50 px-4 py-3">
       <p className="inline-flex items-center gap-1 text-sm text-neutral-600">
@@ -424,7 +456,7 @@ function KeyNumber({ label, value, sub, info }: { label: string; value: string; 
         <InfoTip text={info} />
       </p>
       <p className="text-2xl font-semibold text-navy-900">{value}</p>
-      {sub && <p className="text-xs text-neutral-500">{sub}</p>}
+      {sub && <p className={`text-xs ${subTone === "red" ? "font-medium text-red-700" : "text-neutral-500"}`}>{sub}</p>}
     </div>
   );
 }
@@ -439,12 +471,15 @@ function Tag({ tone, children }: { tone: "gray" | "dark" | "light" | "amber"; ch
   return <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs font-normal ring-1 ${style}`}>{children}</span>;
 }
 
-function Card({ title, total, children }: { title: string; total: string; children: React.ReactNode }) {
+function Card({ title, total, sub, children }: { title: string; total: string; sub?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-lg bg-white p-4 ring-1 ring-neutral-200">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 className="font-semibold text-navy-800">{title}</h2>
-        <span className="font-semibold">{total}</span>
+        <span className="text-right font-semibold">
+          {total}
+          {sub && <span className="block text-xs font-normal text-neutral-500">{sub}</span>}
+        </span>
       </div>
       {children}
     </section>

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookedOrders,
   calcItem,
+  expiresUnsold,
   incomingFor,
   isRealSale,
   parsePackSize,
@@ -257,6 +258,29 @@ describe("stuck with (D17)", () => {
     expect(stuck.underSix.map((l) => l.qty)).toEqual([380]);
     expect(stuck.soonUnderSix.map((l) => l.unsold)).toEqual([320]); // 380 older cases sell first
     expect(stuck.expired.map((l) => l.qty)).toEqual([60]);
+  });
+});
+
+describe("expires before it sells (D36)", () => {
+  it("SAL-POR6: 36 weeks of stock, but lots expire Feb to Apr", () => {
+    const stock = stockFor(
+      { ...shrimp, code: "SAL-POR6" },
+      [
+        lot({ itemCode: "SAL-POR6", qty: 300, expiryDate: "2027-02-10", unitCost: 59.43 }),
+        lot({ itemCode: "SAL-POR6", qty: 600, expiryDate: "2027-02-24", unitCost: 60.35 }),
+        lot({ itemCode: "SAL-POR6", qty: 450, expiryDate: "2027-04-02", unitCost: 60.43 }),
+      ],
+      TODAY,
+    );
+    const lost = expiresUnsold(stock, 37, TODAY);
+    // Feb 10 lot sells out in time; the Feb 24 and Apr 2 lots don't.
+    expect(lost.lots.map((l) => l.unsold)).toEqual([371, 254]);
+    expect(lost.qty).toBe(625);
+  });
+
+  it("everything expires unsold when an item stopped selling", () => {
+    const stock = stockFor(shrimp, [lot({ qty: 60, expiryDate: "2027-08-17" })], TODAY);
+    expect(expiresUnsold(stock, 0, TODAY).qty).toBe(60);
   });
 });
 

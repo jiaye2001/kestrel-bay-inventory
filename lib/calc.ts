@@ -444,6 +444,31 @@ export function stuckLots(stock: Stock, weekly: number, today: string): StuckLot
   return result;
 }
 
+// How much will expire before it sells, at the usual weekly pace, oldest lots first (D36).
+// This is the money Dana loses if she doesn't discount: SAL-POR6 has 36 weeks of
+// stock but its lots expire Feb to Apr.
+export type ExpiresUnsold = { qty: number; value: number; lots: { lotNo: string | null; location: string; unsold: number }[] };
+export function expiresUnsold(stock: Stock, weekly: number, today: string): ExpiresUnsold {
+  let soldBefore = 0;
+  const result: ExpiresUnsold = { qty: 0, value: 0, lots: [] };
+  for (const lot of stock.sellable) {
+    if (!lot.expiryDate) {
+      soldBefore += lot.qty;
+      continue;
+    }
+    const canSell = Math.max(0, (weekly * daysBetween(today, lot.expiryDate)) / 7 - soldBefore);
+    const unsold = Math.round(Math.max(0, lot.qty - canSell));
+    if (unsold > 0) {
+      result.qty += unsold;
+      result.value += (lot.value * unsold) / lot.qty;
+      result.lots.push({ lotNo: lot.lotNo, location: lot.location, unsold });
+    }
+    soldBefore += Math.min(lot.qty, canSell);
+  }
+  result.value = Math.round(result.value);
+  return result;
+}
+
 // ---------- Putting it together for one item ----------
 
 export type Status = "order" | "late" | "stuck" | "ok";
@@ -472,6 +497,7 @@ export type ItemResult = {
   dependsOnLate: boolean;
   stuck: StuckLots;
   stuckValue: number;
+  expiresUnsold: ExpiresUnsold;
   harborTooLong: { weeksOfCover: number | null } | null; // null weeks = stopped selling
   handledNote: Handled | null; // active "I know about it" (7 days)
   handled: boolean; // Dana told the app something: a phone order or "I know about it" (D34)
@@ -551,6 +577,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     dependsOnLate,
     stuck,
     stuckValue: Math.round(stuckValue),
+    expiresUnsold: expiresUnsold(stock, weekly, today),
     harborTooLong,
     handledNote,
     handled,

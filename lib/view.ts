@@ -34,6 +34,7 @@ export type StuckRow = {
   name: string;
   vendor: string;
   value: number;
+  expiresUnsold: { qty: number; value: number }; // D36
   underSix: number;
   soonUnderSix: number;
   expired: number;
@@ -147,6 +148,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         name: r.item.description,
         vendor: r.vendorLabel,
         value: r.stuckValue,
+        expiresUnsold: { qty: r.expiresUnsold.qty, value: r.expiresUnsold.value },
         underSix: Math.round(r.stuck.underSix.reduce((t, l) => t + l.qty, 0)),
         soonUnderSix: Math.round(r.stuck.soonUnderSix.reduce((t, l) => t + l.unsold, 0)),
         expired: Math.round(r.stuck.expired.reduce((t, l) => t + l.qty, 0)),
