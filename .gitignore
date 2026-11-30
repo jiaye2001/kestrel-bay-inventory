@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local notes for the AI assistant (not part of the submission)
 CLAUDE.md
+
+# local editor/assistant settings
+.claude/
