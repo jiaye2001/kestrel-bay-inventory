@@ -54,11 +54,24 @@ export type HandledRow = {
   note: string;
 };
 
+// One row per frozen item, for the All items tab (D43).
+export type AllItemRow = {
+  code: string;
+  name: string;
+  vendor: string;
+  status: "order" | "late" | "stuck" | "ok" | "old" | "notSelling";
+  onHand: number;
+  unit: string;
+  weeksOfStock: number | null; // null = not selling
+  handled: string | null;
+};
+
 export type MondayData = {
   orderNow: OrderNowRow[];
   lateShipment: LateRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
+  allItems: AllItemRow[];
 };
 
 const month = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
@@ -173,5 +186,26 @@ export function mondayData(results: ItemResult[]): MondayData {
       });
     }
   }
-  return { orderNow, lateShipment, stuck, handled };
+  const allItems: AllItemRow[] = results
+    .map((r) => ({
+      code: r.item.code,
+      name: r.item.description,
+      vendor: r.vendorLabel,
+      // The same status as the tabs; items that are fine but not normal get their own words.
+      status:
+        r.status !== "ok"
+          ? r.status
+          : r.dead
+            ? ("old" as const)
+            : r.demand.stopped
+              ? ("notSelling" as const)
+              : ("ok" as const),
+      onHand: Math.round(r.onHand),
+      unit: r.unit,
+      weeksOfStock: r.demand.weekly > 0 ? Math.round(r.onHand / r.demand.weekly) : null,
+      handled: handledTag(r),
+    }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+
+  return { orderNow, lateShipment, stuck, handled, allItems };
 }

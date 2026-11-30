@@ -6,9 +6,9 @@ import InfoTip from "./info-tip";
 import ItemSearch, { type SearchItem } from "./item-search";
 import DownloadButton from "./download";
 import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
-import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/views/rows";
+import type { AllItemRow, HandledRow, LateRow, OrderNowRow, StuckRow } from "@/views/rows";
 
-type Tab = "order" | "late" | "stuck" | "handled";
+type Tab = "order" | "late" | "stuck" | "handled" | "all";
 
 const money = (n: number) => "$" + n.toLocaleString("en-US");
 const num = (n: number) => n.toLocaleString("en-US");
@@ -48,6 +48,7 @@ export default function MondayScreen(props: {
   lateShipment: LateRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
+  allItems: AllItemRow[];
   items: SearchItem[];
   sixMonthLine: string; // ISO date, worked out on the server
 }) {
@@ -62,6 +63,8 @@ export default function MondayScreen(props: {
     { id: "late", label: "Late shipment", badge: String(todo(props.lateShipment).length), dot: "bg-yellow-400" },
     { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-400" },
     { id: "handled", label: "Your notes", badge: String(props.handled.length), dot: "bg-neutral-400" },
+    // Not a to-do: the full list, so it has no status color (D43).
+    { id: "all", label: "All items", badge: String(props.allItems.length), dot: "bg-navy-100 ring-1 ring-navy-600" },
   ];
 
   return (
@@ -83,7 +86,7 @@ export default function MondayScreen(props: {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Sections">
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Sections">
           {tabs.map((t) => {
             const active = tab === t.id;
             return (
@@ -112,6 +115,7 @@ export default function MondayScreen(props: {
           {tab === "late" && <LateTab rows={props.lateShipment} INFO={INFO} />}
           {tab === "stuck" && <StuckTab rows={props.stuck} INFO={INFO} />}
           {tab === "handled" && <HandledTab rows={props.handled} />}
+          {tab === "all" && <AllItemsTab rows={props.allItems} />}
         </section>
       </main>
     </div>
@@ -240,6 +244,70 @@ function OrderNowTab({ rows, INFO }: { INFO: Info; rows: OrderNowRow[] }) {
           { label: "Vendor" },
         ]}
       />
+    </>
+  );
+}
+
+// Status words and colors, the same as the tabs (red, yellow, orange), so the list reads at a glance.
+const STATUS_TAG: Record<AllItemRow["status"], { label: string; style: string }> = {
+  order: { label: "Order now", style: "bg-red-50 text-red-800 ring-red-200" },
+  late: { label: "Late shipment", style: "bg-yellow-50 text-yellow-900 ring-yellow-300" },
+  stuck: { label: "Stuck with", style: "bg-orange-50 text-orange-800 ring-orange-200" },
+  ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
+  notSelling: { label: "Not selling", style: "bg-neutral-100 text-neutral-700 ring-neutral-300" },
+  old: { label: "Old-system item", style: "bg-neutral-100 text-neutral-700 ring-neutral-300" },
+};
+
+// Every frozen item, with a filter box: browse first, then narrow down (D43).
+function AllItemsTab({ rows }: { rows: AllItemRow[] }) {
+  const [filter, setFilter] = useState("");
+  const q = filter.trim().toUpperCase();
+  const shown = q
+    ? rows.filter((r) => r.code.includes(q) || r.name.toUpperCase().includes(q) || r.vendor.toUpperCase().includes(q))
+    : rows;
+  return (
+    <>
+      <TabIntro text="Every frozen item, whether it needs attention or not. Type to narrow the list.">
+        <DownloadButton
+          file={`kestrel-bay-all-items-${TODAY}.csv`}
+          header={["Item", "Name", "Status", "On hand", "Unit", "Weeks of stock", "Vendor", "Handled"]}
+          rows={shown.map((r) => [r.code, r.name, STATUS_TAG[r.status].label, r.onHand, r.unit, r.weeksOfStock ?? "Not selling", r.vendor, r.handled])}
+        />
+      </TabIntro>
+      <label className="mb-3 block max-w-md">
+        <span className="sr-only">Filter items</span>
+        <input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter: code, name or vendor, e.g. salmon"
+          className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+        />
+      </label>
+      {shown.length === 0 ? (
+        <p className="text-base text-neutral-600">No item matches &ldquo;{filter}&rdquo;.</p>
+      ) : (
+        <Table
+          head={[{ label: "Item" }, { label: "Status" }, { label: "On hand" }, { label: "Weeks of stock" }, { label: "Vendor" }]}
+          groups={[
+            {
+              title: q ? `${shown.length} of ${rows.length} items` : null,
+              rows: shown.map((r) => ({
+                key: r.code,
+                border: "border-neutral-200",
+                cells: [
+                  <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
+                  <span key="s" className={`inline-block rounded px-2 py-0.5 text-sm ring-1 ${STATUS_TAG[r.status].style}`}>
+                    {STATUS_TAG[r.status].label}
+                  </span>,
+                  `${num(r.onHand)} ${r.unit}`,
+                  r.weeksOfStock === null ? "—" : `${num(r.weeksOfStock)} ${r.weeksOfStock === 1 ? "week" : "weeks"}`,
+                  r.vendor,
+                ],
+              })),
+            },
+          ]}
+        />
+      )}
     </>
   );
 }
