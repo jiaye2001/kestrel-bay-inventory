@@ -5,7 +5,6 @@ import { useState } from "react";
 import InfoTip from "./info-tip";
 import ItemSearch, { type SearchItem } from "./item-search";
 import DownloadButton from "./download";
-import { addMonths } from "@/lib/calc";
 import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/lib/config";
 import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
 
@@ -23,14 +22,8 @@ const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} a
 const extraByWeeks = [...new Set(regions.map((v) => v.extraWeeks))]
   .sort((a, b) => b - a)
   .map((w) => `${w} ${w === 1 ? "week" : "weeks"} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`);
-const sixMonthLine = new Date(addMonths(TODAY, SIX_MONTH_LINE_MONTHS) + "T00:00:00Z").toLocaleDateString("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-const INFO = {
+// sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
+const makeInfo = (sixMonthLine: string) => ({
   runsOut: `The day we run out at our usual weekly sales. Counts stock in ${list(
     SELLABLE_LOCATIONS.map((l) => LOCATION_NAMES[l]),
   )}. Stock on hold or damaged isn't counted.`,
@@ -42,10 +35,11 @@ const INFO = {
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
   value:
     "What we paid for these cases. The red line is what will expire before it sells at our usual pace, oldest cases first: money lost unless we discount.",
-  underSix: `Less than ${SIX_MONTH_LINE_MONTHS} months left before it expires (before ${sixMonthLine}). Customers won't buy it at full price.`,
+  underSix: `Less than ${SIX_MONTH_LINE_MONTHS} months left before it expires (before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}). Customers won't buy it at full price.`,
   soonUnderSix: `At our usual sales pace, these cases will reach ${SIX_MONTH_LINE_MONTHS} months left before we sell them. Oldest cases sell first.`,
   expired: "Past its expiry date. Can't be sold.",
-};
+});
+type Info = ReturnType<typeof makeInfo>;
 
 export default function MondayScreen(props: {
   today: string;
@@ -55,7 +49,9 @@ export default function MondayScreen(props: {
   stuck: StuckRow[];
   handled: HandledRow[];
   items: SearchItem[];
+  sixMonthLine: string; // ISO date, worked out on the server
 }) {
+  const INFO = makeInfo(props.sixMonthLine);
   const [tab, setTab] = useState<Tab>("order");
   // Tab numbers count what's still to do; handled rows sit in the lower block (D34).
   const todo = <T extends { handled: string | null }>(rows: T[]) => rows.filter((r) => !r.handled);
@@ -112,9 +108,9 @@ export default function MondayScreen(props: {
         </nav>
 
         <section key={tab} className="tab-fade mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-          {tab === "order" && <OrderNowTab rows={props.orderNow} />}
-          {tab === "late" && <LateTab rows={props.lateShipment} />}
-          {tab === "stuck" && <StuckTab rows={props.stuck} />}
+          {tab === "order" && <OrderNowTab rows={props.orderNow} INFO={INFO} />}
+          {tab === "late" && <LateTab rows={props.lateShipment} INFO={INFO} />}
+          {tab === "stuck" && <StuckTab rows={props.stuck} INFO={INFO} />}
           {tab === "handled" && <HandledTab rows={props.handled} />}
         </section>
       </main>
@@ -183,7 +179,7 @@ function groupRows<T>(rows: T[], key: (r: T) => string | null): [string | null, 
   return [...groups.entries()];
 }
 
-function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
+function OrderNowTab({ rows, INFO }: { INFO: Info; rows: OrderNowRow[] }) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
   const sorted = [...rows].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const toGroups = (list: OrderNowRow[]): TableGroup[] =>
@@ -286,7 +282,7 @@ function HandledTab({ rows }: { rows: HandledRow[] }) {
   );
 }
 
-function LateTab({ rows }: { rows: LateRow[] }) {
+function LateTab({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
   return (
     <>
       <TabIntro text="Only OK if an overdue order arrives. Arrival date unknown.">
@@ -372,7 +368,7 @@ function Qty({ n, unit, color }: { n: number; unit: string; color: string }) {
   );
 }
 
-function StuckTab({ rows }: { rows: StuckRow[] }) {
+function StuckTab({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
   const [group, setGroup] = useState<"none" | "vendor" | "harbor">("none");
   const [sort, setSort] = useState<"money" | "urgent" | "expiry">("money");
 
