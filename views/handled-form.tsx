@@ -6,7 +6,7 @@
 //   2. "I know about it": no numbers change; the item moves to Handled for 7 days.
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
-import { saveHandled } from "../../actions";
+import { saveHandled } from "@/app/actions";
 
 const addDays = (iso: string, days: number) => {
   const d = new Date(iso + "T00:00:00Z");

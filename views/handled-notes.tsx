@@ -1,8 +1,8 @@
 "use client";
 // What Dana told the app about this item, with a way to take it back (D12).
 import { useTransition } from "react";
-import { notThisOne, removeHandled } from "../../actions";
-import type { ItemResult } from "@/lib/calc";
+import { notThisOne, removeHandled } from "@/app/actions";
+import type { ItemResult } from "@/model/calc";
 
 const day = (iso: string) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

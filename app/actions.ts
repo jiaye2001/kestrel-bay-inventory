@@ -2,9 +2,9 @@
 // Server Actions: the only way the app changes data. Each one checks its input
 // on the server too, because anyone can call these directly (no login in v1, D18).
 import { refresh } from "next/cache";
-import { deleteHandled, insertHandled, itemStatus, rejectMatch } from "@/lib/db";
-import { isDead } from "@/lib/calc";
-import { TODAY } from "@/lib/config";
+import { deleteHandled, insertHandled, itemStatus, rejectMatch } from "@/model/db";
+import { isDead } from "@/model/calc";
+import { TODAY } from "@/model/config";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 

@@ -5,8 +5,8 @@ import { useState } from "react";
 import InfoTip from "./info-tip";
 import ItemSearch, { type SearchItem } from "./item-search";
 import DownloadButton from "./download";
-import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/lib/config";
-import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
+import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
+import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/views/rows";
 
 type Tab = "order" | "late" | "stuck" | "handled";
 

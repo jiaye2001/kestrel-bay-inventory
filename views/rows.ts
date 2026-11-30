@@ -1,7 +1,7 @@
-// Turns calc.ts results into exactly what each screen shows. No new rules here:
+// View helper: turns calc.ts results into exactly what each screen shows. No new rules here:
 // only picking, sorting and wording.
-import { addDays, type ItemResult } from "./calc";
-import { HANDLED_DAYS, LOCATION_NAMES } from "./config";
+import { addDays, type ItemResult } from "@/model/calc";
+import { HANDLED_DAYS, LOCATION_NAMES } from "@/model/config";
 
 export type OrderNowRow = {
   handled: string | null; // green tag: what Dana told the app (D34)

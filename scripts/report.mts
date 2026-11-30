@@ -1,8 +1,8 @@
 // Prints what the Monday screen would show, straight from calc.ts. For checking numbers.
 //   npm run report
-import { loadData } from "../lib/db";
-import { calcAll } from "../lib/calc";
-import { TODAY } from "../lib/config";
+import { loadData } from "../model/db";
+import { calcAll } from "../model/calc";
+import { TODAY } from "../model/config";
 
 const results = calcAll(await loadData(), TODAY);
 const show = (status: string) => results.filter((r) => r.status === status);
