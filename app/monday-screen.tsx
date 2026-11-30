@@ -43,8 +43,8 @@ export default function MondayScreen(props: {
 
   const tabs: { id: Tab; label: string; badge: string; dot: string }[] = [
     { id: "order", label: "Order now", badge: String(props.orderNow.length), dot: "bg-red-600" },
-    { id: "late", label: "Late shipment", badge: String(props.lateShipment.length), dot: "bg-amber-500" },
-    { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-600" },
+    { id: "late", label: "Late shipment", badge: String(props.lateShipment.length), dot: "bg-yellow-400" },
+    { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-400" },
     { id: "handled", label: "Handled", badge: String(props.handled.length), dot: "bg-neutral-400" },
   ];
 
@@ -249,7 +249,7 @@ function LateTab({ rows }: { rows: LateRow[] }) {
             title: null,
             rows: rows.map((r) => ({
               key: r.code,
-              border: "border-amber-500",
+              border: "border-yellow-400",
               cells: [
                 <ItemLink key="i" code={r.code} name={r.name} />,
                 `${num(r.onHand)} ${r.unit}`,
