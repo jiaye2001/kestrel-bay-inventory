@@ -2,6 +2,7 @@
 // and the math behind the Monday screen. DRAFT: reads draft-item.ts.
 import Link from "next/link";
 import { draftItems, type ItemDetail } from "./draft-item";
+import HandledForm from "./handled-form";
 
 const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const day = (iso: string) =>
@@ -64,9 +65,13 @@ function Detail({ item }: { item: ItemDetail }) {
             {item.vendor} · lead time {item.leadWeeks} weeks + {item.extraWeeks} weeks extra
           </p>
         </div>
-        <button className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-medium text-white hover:bg-navy-900">
-          I&apos;ve handled this
-        </button>
+        <HandledForm
+          code={item.code}
+          unit={item.unit}
+          leadWeeks={item.leadWeeks}
+          vendor={item.vendor}
+          today="2026-11-16"
+        />
       </div>
 
       {/* The answer in one sentence, then the math. */}
