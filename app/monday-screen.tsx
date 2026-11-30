@@ -1,0 +1,496 @@
+"use client";
+// Dana's Monday screen: one tab per question, with group and sort controls.
+import Link from "next/link";
+import { useState } from "react";
+import type { LateRow, OrderNowRow, StuckRow } from "./draft-data";
+
+type Tab = "order" | "late" | "stuck" | "handled";
+
+const money = (n: number) => "$" + n.toLocaleString("en-US");
+const num = (n: number) => n.toLocaleString("en-US");
+const day = (iso: string) =>
+  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+// One-sentence rules shown behind the ⓘ next to column headers.
+const INFO = {
+  runsOut:
+    "The day we run out at our usual weekly sales. Counts stock in New Bedford, Providence and Harbor. Stock on hold or damaged isn't counted.",
+  arrives: "Today plus how long this vendor really takes: Vietnam 12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3.",
+  shortBy:
+    "How much more we need to last until a new order arrives, plus extra in case it's late (2 weeks for Vietnam and Chile, 1 week for the others).",
+  runsOutWithout: "When stock runs out if this late order doesn't show up.",
+  wasDue:
+    "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
+  value: "What we paid for these cases.",
+  underSix:
+    "Less than 6 months left before it expires (before May 16, 2027). Customers won't buy it at full price.",
+  soonUnderSix:
+    "At our usual sales pace, these cases will reach 6 months left before we sell them. Oldest cases sell first.",
+  expired: "Past its expiry date. Can't be sold.",
+};
+
+export default function MondayScreen(props: {
+  today: string;
+  stockDate: string;
+  orderNow: OrderNowRow[];
+  lateShipment: LateRow[];
+  stuck: StuckRow[];
+}) {
+  const [tab, setTab] = useState<Tab>("order");
+  const stuckValue = props.stuck.reduce((sum, r) => sum + r.value, 0);
+
+  const tabs: { id: Tab; label: string; badge: string; dot: string }[] = [
+    { id: "order", label: "Order now", badge: String(props.orderNow.length), dot: "bg-red-600" },
+    { id: "late", label: "Late shipment", badge: String(props.lateShipment.length), dot: "bg-amber-500" },
+    { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-600" },
+    { id: "handled", label: "Handled", badge: "0", dot: "bg-neutral-400" },
+  ];
+
+  return (
+    <div className="min-h-screen">
+      <header className="bg-navy-900 text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-baseline justify-between gap-x-4 px-4 py-4">
+          <h1 className="text-xl font-semibold">Kestrel Bay · Monday ordering</h1>
+          <p className="text-sm text-navy-100">
+            {new Date(props.today + "T00:00:00").toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}{" "}
+            · Stock as of {day(props.stockDate)} night · Frozen only
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-4">
+        <p className="mb-3 rounded-md bg-white px-3 py-2 text-sm text-neutral-600 ring-1 ring-neutral-200">
+          Draft layout. Rows marked &ldquo;Sample&rdquo; use made-up numbers.
+        </p>
+
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Sections">
+          {tabs.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                aria-pressed={active}
+                className={`rounded-lg px-3 py-2 text-left ring-1 transition-colors duration-300 active:scale-[0.98] ${
+                  active
+                    ? "bg-navy-800 text-white ring-navy-800"
+                    : "bg-white text-neutral-800 ring-neutral-200 hover:bg-navy-50"
+                }`}
+              >
+                <span className="flex items-center gap-2 text-sm">
+                  <span className={`h-2.5 w-2.5 rounded-full ${t.dot}`} />
+                  {t.label}
+                </span>
+                <span className="mt-0.5 block text-xl font-semibold">{t.badge}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <section key={tab} className="tab-fade mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
+          {tab === "order" && <OrderNowTab rows={props.orderNow} />}
+          {tab === "late" && <LateTab rows={props.lateShipment} />}
+          {tab === "stuck" && <StuckTab rows={props.stuck} />}
+          {tab === "handled" && (
+            <>
+              <TabIntro text="Items you marked as handled in the last 7 days." />
+              <p className="text-sm text-neutral-500">Nothing marked yet.</p>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function TabIntro({ text, children }: { text: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-neutral-600">{text}</p>
+      <div className="flex flex-wrap gap-3">{children}</div>
+    </div>
+  );
+}
+
+// A small labeled dropdown, e.g. "Sort: Most $".
+function Choice<T extends string>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="text-neutral-500">{props.label}</span>
+      <select
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value as T)}
+        className="rounded-md bg-white px-2 py-1 text-navy-800 ring-1 ring-neutral-300 transition-colors hover:ring-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
+      >
+        {props.options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
+function InfoTip({ text, alignRight }: { text: string; alignRight?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        aria-label="How this is calculated"
+        aria-expanded={open}
+        // Mouse: hover already opened it, so a click keeps it open. Touch: a tap toggles it.
+        onClick={(e) => {
+          const mouse = (e.nativeEvent as PointerEvent).pointerType === "mouse";
+          setOpen(mouse ? true : !open);
+        }}
+        // Hover only for a real mouse; on a phone a tap fires both, which would open then close.
+        onPointerEnter={(e) => e.pointerType === "mouse" && setOpen(true)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
+        onBlur={() => setOpen(false)}
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-navy-600 ring-1 ring-navy-600 hover:bg-navy-50"
+      >
+        i
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className={`absolute ${alignRight ? "right-0" : "left-0"} top-6 z-10 w-64 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-xs font-normal leading-relaxed text-white shadow-lg`}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function ItemLink({ code, name, sample }: { code: string; name: string; sample?: boolean }) {
+  return (
+    <span>
+      <Link href={`/item/${encodeURIComponent(code)}`} className="font-medium text-navy-600 hover:underline">
+        {code}
+      </Link>
+      <span className="text-neutral-600"> · {name}</span>
+      {sample && (
+        <span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">Sample</span>
+      )}
+    </span>
+  );
+}
+
+// Splits rows into named groups, keeping the incoming order inside each group.
+function groupRows<T>(rows: T[], key: (r: T) => string | null): [string | null, T[]][] {
+  const groups = new Map<string | null, T[]>();
+  for (const r of rows) {
+    const k = key(r);
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  return [...groups.entries()];
+}
+
+function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
+  const [group, setGroup] = useState<"none" | "vendor">("none");
+  const sorted = [...rows].sort((a, b) => a.runsOut.localeCompare(b.runsOut));
+  const groups = groupRows(sorted, (r) => (group === "vendor" ? r.vendor : null));
+
+  return (
+    <>
+      <TabIntro text="Will run out before a new order could get here. Runs out first at the top.">
+        <Choice
+          label="Group"
+          value={group}
+          onChange={setGroup}
+          options={[
+            { value: "none", label: "None" },
+            { value: "vendor", label: "Vendor" },
+          ]}
+        />
+      </TabIntro>
+      <Table
+        head={[
+          { label: "Item" },
+          { label: "Runs out", info: INFO.runsOut },
+          { label: "Arrives if ordered today", info: INFO.arrives },
+          { label: "Short by", info: INFO.shortBy },
+          { label: "Vendor" },
+        ]}
+        groups={groups.map(([title, list]) => ({
+          title,
+          rows: list.map((r) => ({
+            key: r.code,
+            border: "border-red-600",
+            cells: [
+              <ItemLink key="i" code={r.code} name={r.name} sample={r.sample} />,
+              <b key="r">{day(r.runsOut)}</b>,
+              day(r.earliestArrival),
+              <span key="s">
+                <b>
+                  {num(r.shortBy)} {r.unit}
+                </b>
+                <span className="block text-xs text-neutral-500">incl. {r.extraWeeks} wk extra</span>
+              </span>,
+              r.vendor,
+            ],
+          })),
+        }))}
+      />
+    </>
+  );
+}
+
+function LateTab({ rows }: { rows: LateRow[] }) {
+  return (
+    <>
+      <TabIntro text="Only OK if an overdue order arrives. Arrival date unknown." />
+      <Table
+        head={[
+          { label: "Item" },
+          { label: "Left" },
+          { label: "Runs out without it", info: INFO.runsOutWithout },
+          { label: "Covered only by" },
+          { label: "Was due", info: INFO.wasDue },
+          { label: "Vendor" },
+        ]}
+        groups={[
+          {
+            title: null,
+            rows: rows.map((r) => ({
+              key: r.code,
+              border: "border-amber-500",
+              cells: [
+                <ItemLink key="i" code={r.code} name={r.name} />,
+                `${num(r.onHand)} ${r.unit}`,
+                <b key="r">{day(r.runsOut)}</b>,
+                `${r.po} (${num(r.poQty)} ${r.unit})`,
+                day(r.poDue),
+                r.vendor,
+              ],
+            })),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+// Explains the left color bar on Stuck with rows.
+function Legend() {
+  const items = [
+    { label: "Under 6 months", bar: "bg-orange-700" },
+    { label: "Soon under 6 months", bar: "bg-orange-300" },
+    { label: "Expired only", bar: "bg-neutral-400" },
+  ];
+  return (
+    <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
+      <span>Left bar shows the most urgent problem:</span>
+      {items.map((i) => (
+        <span key={i.label} className="flex items-center gap-1.5">
+          <span className={`inline-block h-3 w-1 ${i.bar}`} />
+          {i.label}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+// 0 = under 6 months, 1 = soon under 6 months, 2 = expired only. Same order as the left bar.
+function urgency(r: StuckRow) {
+  if (r.underSix > 0) return 0;
+  if (r.soonUnderSix > 0) return 1;
+  return 2;
+}
+
+// Left color shows the most urgent problem the item has.
+function stuckBorder(r: StuckRow) {
+  if (r.underSix > 0) return "border-orange-700";
+  if (r.soonUnderSix > 0) return "border-orange-300";
+  return "border-neutral-400";
+}
+
+function Qty({ n, unit, color }: { n: number; unit: string; color: string }) {
+  if (n === 0) return <span className="text-neutral-300">—</span>;
+  return (
+    <span className={`font-medium ${color}`}>
+      {num(n)} {unit}
+    </span>
+  );
+}
+
+function StuckTab({ rows }: { rows: StuckRow[] }) {
+  const [group, setGroup] = useState<"none" | "vendor" | "harbor">("none");
+  const [sort, setSort] = useState<"money" | "urgent" | "expiry">("money");
+
+  const sorted = [...rows].sort((a, b) =>
+    sort === "money"
+      ? b.value - a.value
+      : sort === "urgent"
+        ? urgency(a) - urgency(b) || b.value - a.value
+        : a.firstExpiry.localeCompare(b.firstExpiry),
+  );
+  const groups = groupRows(sorted, (r) =>
+    group === "vendor"
+      ? r.vendor
+      : group === "harbor"
+        ? r.atHarbor
+          ? "Has stock at Harbor (paying storage)"
+          : "Not at Harbor"
+        : null,
+  );
+
+  return (
+    <>
+      <TabIntro text="Stock you're unlikely to sell at full price. One row per item.">
+        <Choice
+          label="Group"
+          value={group}
+          onChange={setGroup}
+          options={[
+            { value: "none", label: "None" },
+            { value: "vendor", label: "Vendor" },
+            { value: "harbor", label: "Harbor" },
+          ]}
+        />
+        <Choice
+          label="Sort"
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: "money", label: "Most $" },
+            { value: "urgent", label: "Most urgent" },
+            { value: "expiry", label: "Expires first" },
+          ]}
+        />
+      </TabIntro>
+      <Legend />
+      <Table
+        head={[
+          { label: "Item" },
+          { label: "Value", info: INFO.value },
+          { label: "Under 6 months", info: INFO.underSix, color: "text-orange-700" },
+          { label: "Soon under 6 months", info: INFO.soonUnderSix, color: "text-orange-500" },
+          { label: "Expired", info: INFO.expired },
+          { label: "Where" },
+        ]}
+        groups={groups.map(([title, list]) => ({
+          title,
+          rows: list.map((r) => ({
+            key: r.code,
+            border: stuckBorder(r),
+            cells: [
+              <span key="i">
+                <ItemLink code={r.code} name={r.name} />
+                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+                  {r.vendor}
+                  {/* Gray tag, not a status color: it's the reason, not a new status. */}
+                  {r.note && (
+                    <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700 ring-1 ring-neutral-300">
+                      {r.note}
+                    </span>
+                  )}
+                </span>
+              </span>,
+              <b key="v">{money(r.value)}</b>,
+              <Qty key="u" n={r.underSix} unit={r.unit} color="text-orange-700" />,
+              <Qty key="s" n={r.soonUnderSix} unit={r.unit} color="text-orange-500" />,
+              <Qty key="e" n={r.expired} unit={r.unit} color="text-neutral-600" />,
+              r.where,
+            ],
+          })),
+        }))}
+      />
+    </>
+  );
+}
+
+type Head = { label: string; info?: string; color?: string };
+type TableRow = { key: string; border: string; cells: React.ReactNode[] };
+type TableGroup = { title: string | null; rows: TableRow[] };
+
+// One table on laptop (group titles as divider rows, so columns line up),
+// stacked cards on phone (column headers become labels).
+function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
+  return (
+    <>
+      <table className="hidden w-full table-fixed text-sm sm:table">
+        <colgroup>
+          <col className="w-[30%]" />
+          {head.slice(1).map((h) => (
+            <col key={h.label} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
+            {head.map((h, i) => (
+              <th key={h.label} className={`whitespace-nowrap px-2 py-2 font-medium first:pl-3 ${h.color ?? ""}`}>
+                <span className="inline-flex items-center gap-1">
+                  {h.label}
+                  {h.info && <InfoTip text={h.info} alignRight={i >= head.length - 2} />}
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {groups.map((g) => (
+          <tbody key={g.title ?? "all"}>
+            {g.title && (
+              <tr>
+                <th colSpan={head.length} className="px-3 pb-1 pt-4 text-left text-sm font-semibold text-navy-800">
+                  {g.title}
+                </th>
+              </tr>
+            )}
+            {g.rows.map((r) => (
+              <tr key={r.key} className="border-b border-neutral-100 transition-colors duration-300 hover:bg-navy-50">
+                {r.cells.map((c, i) => (
+                  <td key={i} className={`px-2 py-2 align-top ${i === 0 ? `border-l-4 pl-3 ${r.border}` : ""}`}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+
+      <div className="sm:hidden">
+        {groups.map((g) => (
+          <div key={g.title ?? "all"}>
+            {g.title && <h3 className="mb-1 mt-4 text-sm font-semibold text-navy-800 first:mt-0">{g.title}</h3>}
+            <div className="space-y-2">
+              {g.rows.map((r) => (
+                <div key={r.key} className={`border-l-4 ${r.border} bg-neutral-50 px-3 py-2 text-sm`}>
+                  <div className="mb-1">{r.cells[0]}</div>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    {r.cells.slice(1).map((c, i) => (
+                      <div key={i}>
+                        <dt className={`text-xs text-neutral-500 ${head[i + 1].color ?? ""}`}>
+                          <span className="inline-flex items-center gap-1">
+                            {head[i + 1].label}
+                            {head[i + 1].info && <InfoTip text={head[i + 1].info!} alignRight={i % 2 === 1} />}
+                          </span>
+                        </dt>
+                        <dd>{c}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
