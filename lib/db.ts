@@ -102,7 +102,7 @@ export async function rejectMatch(id: number, po: string) {
   await sql`update handled set rejected_pos = array_append(rejected_pos, ${po}) where id = ${id}`;
 }
 
-export async function itemExists(code: string) {
-  const rows = await sql`select 1 from items where code = ${code}`;
-  return rows.length > 0;
+export async function itemStatus(code: string): Promise<{ status: string } | null> {
+  const rows = await sql`select status from items where code = ${code}`;
+  return rows.length ? { status: String(rows[0].status) } : null;
 }

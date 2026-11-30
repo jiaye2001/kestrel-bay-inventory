@@ -24,7 +24,6 @@ const STATUS = {
   order: { label: "Order now", style: "bg-red-50 text-red-800 ring-red-200" },
   late: { label: "Depends on a late shipment", style: "bg-amber-50 text-amber-800 ring-amber-200" },
   stuck: { label: "Stuck with", style: "bg-orange-50 text-orange-800 ring-orange-200" },
-  handled: { label: "Handled", style: "bg-neutral-100 text-neutral-700 ring-neutral-300" },
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
 };
 
@@ -87,17 +86,16 @@ function Detail({ r }: { r: ItemResult }) {
             {r.leadWeeks !== null && ` · lead time ${r.leadWeeks} weeks + ${r.extraWeeks} weeks extra`}
           </p>
         </div>
-        {!r.dead && (
-          <HandledForm
-            code={r.item.code}
-            unit={r.unit}
-            leadWeeks={r.leadWeeks ?? 0}
-            vendor={r.vendorLabel}
-            today={TODAY}
-            weekly={r.demand.weekly}
-            phoneOrders={r.incoming.filter((i) => i.source === "phone").map((i) => ({ qty: i.qty, ordered: i.ordered }))}
-          />
-        )}
+        <HandledForm
+          code={r.item.code}
+          unit={r.unit}
+          leadWeeks={r.leadWeeks ?? 0}
+          vendor={r.vendorLabel}
+          today={TODAY}
+          weekly={r.demand.weekly}
+          phoneOrders={r.incoming.filter((i) => i.source === "phone").map((i) => ({ qty: i.qty, ordered: i.ordered }))}
+          canOrder={!r.dead && r.leadWeeks !== null}
+        />
       </div>
 
       <HandledNotes r={r} />

@@ -45,7 +45,7 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
       ))}
       {r.handledNote && (
         <p>
-          <b>You marked this as handled</b> on {day(r.handledNote.handledOn)}. Hidden from the lists until{" "}
+          <b>You marked this as handled</b> on {day(r.handledNote.handledOn)}. On the &apos;already handled&apos; list until{" "}
           {day(addDays(r.handledNote.handledOn, 7))}. Numbers don&apos;t change.
           {r.handledNote.note && <> Note: {r.handledNote.note}</>}
           {button("Undo", () => removeHandled(r.handledNote!.id))}

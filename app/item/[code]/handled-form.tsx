@@ -27,6 +27,7 @@ type Props = {
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
+  canOrder: boolean; // false for old-system / discontinued items: only "I know about it"
 };
 
 export default function HandledForm(props: Props) {
@@ -46,7 +47,7 @@ export default function HandledForm(props: Props) {
 }
 
 function Dialog(props: Props & { onClose: () => void }) {
-  const [kind, setKind] = useState<"ordered" | "know">("ordered");
+  const [kind, setKind] = useState<"ordered" | "know">(props.canOrder ? "ordered" : "know");
   const [qty, setQty] = useState("");
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
@@ -94,17 +95,19 @@ function Dialog(props: Props & { onClose: () => void }) {
         <p className="mt-0.5 text-sm text-neutral-500">Tell the app something BlueTide doesn&apos;t know yet.</p>
 
         <fieldset className="mt-4 space-y-2">
-          <Option
-            checked={kind === "ordered"}
-            onChange={() => setKind("ordered")}
-            title="I ordered it"
-            hint="By phone or email, not in BlueTide yet."
-          />
+          {props.canOrder && (
+            <Option
+              checked={kind === "ordered"}
+              onChange={() => setKind("ordered")}
+              title="I ordered it"
+              hint="By phone or email, not in BlueTide yet."
+            />
+          )}
           <Option
             checked={kind === "know"}
             onChange={() => setKind("know")}
             title="I know about it, no order needed"
-            hint="Hides it from the lists for 7 days. Numbers don't change."
+            hint="Moves it to the 'already handled' list for 7 days. Numbers don't change. Use it for stock you've already dealt with, like expired cases thrown out that BlueTide still shows."
           />
         </fieldset>
 
@@ -163,7 +166,11 @@ function Dialog(props: Props & { onClose: () => void }) {
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={`Called ${props.vendor.split(" (")[0]}, confirming by email`}
+            placeholder={
+              kind === "ordered"
+                ? `Called ${props.vendor.split(" (")[0]}, confirming by email`
+                : "Thrown out, waiting for the write-off in BlueTide"
+            }
             className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
           />
         </label>

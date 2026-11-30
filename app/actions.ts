@@ -2,7 +2,8 @@
 // Server Actions: the only way the app changes data. Each one checks its input
 // on the server too, because anyone can call these directly (no login in v1, D18).
 import { refresh } from "next/cache";
-import { deleteHandled, insertHandled, itemExists, rejectMatch } from "@/lib/db";
+import { deleteHandled, insertHandled, itemStatus, rejectMatch } from "@/lib/db";
+import { isDead } from "@/lib/calc";
 import { TODAY } from "@/lib/config";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
@@ -14,7 +15,10 @@ export async function saveHandled(input: {
   orderDate?: string;
   note?: string;
 }): Promise<SaveResult> {
-  if (!(await itemExists(input.itemCode))) return { ok: false, error: "Unknown item." };
+  const found = await itemStatus(input.itemCode);
+  if (!found) return { ok: false, error: "Unknown item." };
+  const dead = isDead({ code: input.itemCode, status: found.status } as Parameters<typeof isDead>[0]);
+  if (dead && input.kind === "ordered") return { ok: false, error: "This item can't be ordered. Use \"I know about it\"." };
   const note = (input.note ?? "").trim().slice(0, 300);
 
   if (input.kind === "ordered") {
