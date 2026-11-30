@@ -1,0 +1,307 @@
+// Tests for the rules in calc.ts, using small made-up data with answers we can
+// check by hand. Run: npm test
+import { describe, expect, it } from "vitest";
+import {
+  bookedOrders,
+  calcItem,
+  incomingFor,
+  isRealSale,
+  parsePackSize,
+  projectWeeks,
+  runOutDate,
+  shortBy,
+  stockFor,
+  stuckLots,
+  toSellUnits,
+  weeklyDemand,
+  type Data,
+  type Item,
+  type Lot,
+  type Po,
+  type Sale,
+} from "./calc";
+
+const TODAY = "2026-11-16";
+
+const shrimp: Item = {
+  code: "SHR-2125",
+  description: "WHITE SHRIMP 21/25",
+  storage: "FROZEN",
+  packSize: "10x2lb",
+  sellUom: "CS",
+  vendorCode: "BXE", // Vietnam: 12 weeks + 2 extra = 14 weeks
+  status: "Active",
+};
+const lot = (o: Partial<Lot>): Lot => ({
+  snapshotDate: "2026-11-15",
+  itemCode: shrimp.code,
+  location: "NB",
+  lotNo: "L1",
+  qty: 10,
+  uom: "CS",
+  expiryDate: "2028-01-01",
+  unitCost: 100,
+  ...o,
+});
+const sale = (o: Partial<Sale>): Sale => ({
+  orderNo: "SO-1",
+  orderDate: "2026-11-01",
+  shipDate: "2026-11-02",
+  customerCode: "R1",
+  customerName: "Salt Bistro",
+  itemCode: shrimp.code,
+  qty: 10,
+  unitPrice: 5,
+  status: "INVOICED",
+  ...o,
+});
+const po = (o: Partial<Po>): Po => ({
+  poNo: "PO-1",
+  lineNo: 1,
+  itemCode: shrimp.code,
+  orderDate: "2026-11-01",
+  expectedDate: "2026-12-27",
+  qtyOrdered: 100,
+  qtyReceived: 0,
+  uom: "CS",
+  status: "Open",
+  ...o,
+});
+const customers = [
+  { code: "R1", type: "RESTAURANT" },
+  { code: "TRANSFER-PVD", type: "INTERNAL" },
+  { code: "CRUISE1", type: "CRUISE" },
+];
+
+describe("pack size and units (D9 ⑤)", () => {
+  it("reads the free-text pack sizes from BlueTide", () => {
+    expect(parsePackSize("6x2.2lb")).toBe(13.2);
+    expect(parsePackSize("10/2#")).toBe(20);
+    expect(parsePackSize("5 x 2 lb")).toBe(10);
+    expect(parsePackSize("10 lb cs")).toBe(10);
+    expect(parsePackSize("16.5 lb block")).toBe(16.5);
+    expect(parsePackSize("5kg")).toBe(11.02);
+    expect(parsePackSize("catch wt")).toBeNull();
+    expect(parsePackSize("per lb")).toBeNull();
+  });
+
+  it("converts a lot received in pounds into cases", () => {
+    const calamari = { ...shrimp, packSize: "6x2.2lb" };
+    expect(toSellUnits(132, "LB", calamari)).toBe(10);
+    expect(toSellUnits(5, "LB", { ...shrimp, packSize: "catch wt" })).toBeNull();
+  });
+});
+
+describe("stock on hand (D9 ①–④)", () => {
+  it("counts only sellable, unexpired stock from the latest night", () => {
+    const stock = stockFor(
+      shrimp,
+      [
+        lot({ qty: 65 }),
+        lot({ location: "HCS", qty: 25 }),
+        lot({ location: "QA-HOLD", qty: 80 }), // not sellable, shown separately
+        lot({ location: "DAMAGED", qty: 5 }),
+        lot({ qty: -6, lotNo: "ADJ-1" }), // counted as 0, flagged
+        lot({ qty: 18, expiryDate: "2026-08-30" }), // expired
+        lot({ snapshotDate: "2026-11-14", qty: 999 }), // older night: ignored
+      ],
+      TODAY,
+    );
+    expect(stock.sellable.reduce((t, l) => t + l.qty, 0)).toBe(90);
+    expect(stock.notCounted).toEqual([
+      { location: "QA-HOLD", qty: 80 },
+      { location: "DAMAGED", qty: 5 },
+    ]);
+    expect(stock.expired.map((l) => l.qty)).toEqual([18]);
+    expect(stock.flags[0]).toContain("Counted as 0");
+  });
+});
+
+describe("demand (D10, D15, D30)", () => {
+  const types = new Map(customers.map((c) => [c.code, c.type]));
+
+  it("leaves out returns, samples, transfers and the cruise order", () => {
+    expect(isRealSale(sale({}), types)).toBe(true);
+    expect(isRealSale(sale({ qty: -3 }), types)).toBe(false);
+    expect(isRealSale(sale({ unitPrice: 0 }), types)).toBe(false);
+    expect(isRealSale(sale({ customerCode: "TRANSFER-PVD" }), types)).toBe(false);
+    expect(isRealSale(sale({ customerCode: "CRUISE1" }), types)).toBe(false);
+    expect(isRealSale(sale({ status: "OPEN" }), types)).toBe(false);
+  });
+
+  it("uses the higher of the last 8 weeks and the same weeks last year, rounded", () => {
+    const sales = [
+      sale({ shipDate: "2026-10-01", qty: 80 }), // last 8 weeks: 80 / 8 = 10 a week
+      sale({ shipDate: "2025-11-18", qty: 30 }), // last year, week 1
+      sale({ shipDate: "2025-11-26", qty: 31 }), // last year, week 2; other weeks are 0 and skipped
+    ];
+    const d = weeklyDemand(shrimp, sales, customers, 14, TODAY);
+    expect(d.recentAvg).toBe(10);
+    expect(d.lastYearAvg).toBe(30.5);
+    expect(d.weekly).toBe(31); // 30.5 rounds to a whole case (D30)
+    expect(d.stopped).toBe(false);
+  });
+
+  it("calls an item stopped when nothing sold in the last 8 weeks", () => {
+    const d = weeklyDemand(shrimp, [sale({ shipDate: "2026-03-05" })], customers, 14, TODAY);
+    expect(d.stopped).toBe(true);
+    expect(d.weekly).toBe(0);
+    expect(d.lastSale).toBe("2026-03-05");
+  });
+});
+
+describe("week by week (D11, D17, D20)", () => {
+  const stock90 = [{ location: "NB", lotNo: "L1", qty: 90, expiryDate: "2028-01-01", value: 9000 }];
+
+  it("SHR-2125: 46 a week × 14 weeks − 90 on hand − 0 on the way = 554 short", () => {
+    const weeks = projectWeeks(stock90, [], 46, [], 14, TODAY);
+    expect(shortBy(weeks)).toBe(554);
+    expect(runOutDate(weeks)).toBe("2026-11-29"); // 90 cases last 1.96 weeks
+  });
+
+  it("plans for booked orders when they're bigger than usual sales, without counting twice", () => {
+    const booked = [{ shipDate: "2026-12-15", customer: "Pier 9", qty: 120 }];
+    const weeks = projectWeeks(stock90, [], 10, booked, 6, TODAY);
+    expect(weeks.map((w) => w.planned)).toEqual([10, 10, 10, 10, 120, 10]);
+  });
+
+  it("is short if stock runs out before a PO lands, even if it recovers later", () => {
+    // 100 on hand, 50 a week: out in week 2. 500 arrives in week 5.
+    const weeks = projectWeeks(
+      [{ location: "NB", lotNo: "L1", qty: 100, expiryDate: "2028-01-01", value: 0 }],
+      [{ qty: 500, date: "2026-12-14" }],
+      50,
+      [],
+      8,
+      TODAY,
+    );
+    expect(weeks.at(-1)!.endStock).toBeGreaterThan(0);
+    expect(shortBy(weeks)).toBe(100); // 4 weeks × 50 − 100 before the PO arrives
+  });
+
+  it("drops a lot on its expiry date (D17 C)", () => {
+    const weeks = projectWeeks(
+      [{ location: "NB", lotNo: "OLD", qty: 100, expiryDate: "2026-11-30", value: 0 }],
+      [],
+      10,
+      [],
+      4,
+      TODAY,
+    );
+    expect(weeks[1].endStock).toBe(80); // 2 weeks × 10 sold
+    expect(weeks[2].expiring).toBe(80); // the week of Nov 30: dropped before selling
+    expect(weeks[2].endStock).toBe(-10);
+  });
+});
+
+describe("what's coming (D9 ⑥, D12, D16)", () => {
+  it("counts remaining qty, flags late POs, and counts a duplicated line once", () => {
+    const { incoming, flags } = incomingFor(
+      shrimp,
+      [
+        po({ poNo: "PO-A", orderDate: "2026-08-10", qtyOrdered: 1000, qtyReceived: 600 }),
+        po({ poNo: "PO-B", orderDate: "2026-11-02", qtyOrdered: 500, lineNo: 1 }),
+        po({ poNo: "PO-B", orderDate: "2026-11-02", qtyOrdered: 500, lineNo: 2 }), // same line listed twice
+        po({ poNo: "PO-C", status: "Received" }),
+      ],
+      [],
+      12,
+      TODAY,
+    );
+    expect(incoming.map((i) => [i.ref, i.qty, i.estimate, i.late])).toEqual([
+      ["PO-A", 400, "2026-11-02", true], // ordered + 12 weeks is already past: late
+      ["PO-B", 500, "2027-01-25", false],
+    ]);
+    expect(flags).toEqual(["PO-B is listed twice in BlueTide. Counted once."]);
+  });
+
+  it("drops a phone order once a BlueTide PO shows up within 10 days, unless Dana said 'not this one'", () => {
+    const phone = {
+      id: 1,
+      itemCode: shrimp.code,
+      kind: "ordered" as const,
+      qty: 600,
+      orderDate: "2026-11-12",
+      note: "",
+      handledOn: TODAY,
+      rejectedPos: [] as string[],
+    };
+    const later = po({ poNo: "PO-NEW", orderDate: "2026-11-15" });
+
+    const matched = incomingFor(shrimp, [later], [phone], 12, TODAY);
+    expect(matched.matches).toEqual([{ handledId: 1, po: "PO-NEW", poOrdered: "2026-11-15" }]);
+    expect(matched.incoming.map((i) => i.ref)).toEqual(["PO-NEW"]);
+
+    const rejected = incomingFor(shrimp, [later], [{ ...phone, rejectedPos: ["PO-NEW"] }], 12, TODAY);
+    expect(rejected.matches).toEqual([]);
+    expect(rejected.incoming.map((i) => [i.ref, i.estimate])).toEqual([
+      ["PO-NEW", "2027-02-07"],
+      ["Phone order", "2027-02-04"],
+    ]);
+  });
+});
+
+describe("stuck with (D17)", () => {
+  it("splits lots into under 6 months, soon under 6 months, and expired", () => {
+    // Like SAL-POR8: 380 under the line, 320 that crosses it in ~2 weeks behind them, 60 expired.
+    const stock = stockFor(
+      { ...shrimp, code: "SAL-POR8" },
+      [
+        lot({ itemCode: "SAL-POR8", qty: 380, expiryDate: "2027-03-14" }),
+        lot({ itemCode: "SAL-POR8", qty: 320, expiryDate: "2027-05-30" }),
+        lot({ itemCode: "SAL-POR8", qty: 60, expiryDate: "2026-10-20" }),
+      ],
+      TODAY,
+    );
+    const stuck = stuckLots(stock, 22, TODAY);
+    expect(stuck.underSix.map((l) => l.qty)).toEqual([380]);
+    expect(stuck.soonUnderSix.map((l) => l.unsold)).toEqual([320]); // 380 older cases sell first
+    expect(stuck.expired.map((l) => l.qty)).toEqual([60]);
+  });
+});
+
+describe("putting it together", () => {
+  const data = (o: Partial<Data>): Data => ({
+    items: [shrimp],
+    lots: [lot({ qty: 90 })],
+    pos: [],
+    sales: Array.from({ length: 8 }, (_, w) => sale({ shipDate: `2026-${w < 2 ? "09" : "10"}-${String(22 + (w % 2)).padStart(2, "0")}`, qty: 0 })),
+    customers,
+    handled: [],
+    ...o,
+  });
+  const weeklySales = (qty: number) =>
+    Array.from({ length: 8 }, (_, w) => sale({ shipDate: new Date(Date.UTC(2026, 8, 22 + 7 * w)).toISOString().slice(0, 10), qty }));
+
+  it("puts an item covered only by a late PO in 'Depends on a late shipment' (D16)", () => {
+    const r = calcItem(
+      shrimp,
+      data({ sales: weeklySales(46), pos: [po({ orderDate: "2026-08-10", qtyOrdered: 800 })] }),
+      TODAY,
+    );
+    expect(r.shortBy).toBe(554);
+    expect(r.status).toBe("late");
+  });
+
+  it("puts it in 'Order now' when even the late PO isn't enough", () => {
+    const r = calcItem(shrimp, data({ sales: weeklySales(46), pos: [po({ orderDate: "2026-08-10", qtyOrdered: 100 })] }), TODAY);
+    expect(r.status).toBe("order");
+  });
+
+  it("moves an item to Handled for 7 days after 'I know about it'", () => {
+    const know = { id: 2, itemCode: shrimp.code, kind: "know" as const, qty: null, orderDate: null, note: "", handledOn: "2026-11-12", rejectedPos: [] };
+    expect(calcItem(shrimp, data({ sales: weeklySales(46), handled: [know] }), TODAY).status).toBe("handled");
+    expect(calcItem(shrimp, data({ sales: weeklySales(46), handled: [{ ...know, handledOn: "2026-11-09" }] }), TODAY).status).toBe(
+      "order",
+    );
+  });
+
+  it("never suggests ordering an item that stopped selling", () => {
+    expect(calcItem(shrimp, data({ sales: [sale({ shipDate: "2026-03-05" })] }), TODAY).needsOrder).toBe(false);
+  });
+
+  it("lists booked orders but not transfers", () => {
+    const sales = [sale({ status: "OPEN", shipDate: "2026-11-20" }), sale({ status: "OPEN", customerCode: "TRANSFER-PVD" })];
+    expect(bookedOrders(shrimp, sales, customers)).toHaveLength(1);
+  });
+});
