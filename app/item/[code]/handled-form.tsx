@@ -16,13 +16,20 @@ const addDays = (iso: string, days: number) => {
 const day = (iso: string) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export default function HandledForm(props: {
+// Ask before saving when a quantity is more than this many weeks of sales (likely an extra zero).
+const BIG_ORDER_WEEKS = 26;
+
+type Props = {
   code: string;
-  unit: string;
+  unit: string; // "cases" or "lb": each item in its own selling unit (D9)
   leadWeeks: number;
   vendor: string;
   today: string;
-}) {
+  weekly: number; // usual weekly sales, for the "is that right?" check
+  phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
+};
+
+export default function HandledForm(props: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -38,30 +45,28 @@ export default function HandledForm(props: {
   );
 }
 
-function Dialog(props: {
-  code: string;
-  unit: string;
-  leadWeeks: number;
-  vendor: string;
-  today: string;
-  onClose: () => void;
-}) {
+function Dialog(props: Props & { onClose: () => void }) {
   const [kind, setKind] = useState<"ordered" | "know">("ordered");
   const [qty, setQty] = useState("");
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
+  const [confirmBig, setConfirmBig] = useState(false); // second click = "yes, that many"
 
   const qtyNum = Number(qty);
   const arrival = orderDate ? addDays(orderDate, props.leadWeeks * 7) : "";
+  const weeksOfSales = props.weekly > 0 && qtyNum > 0 ? Math.round(qtyNum / props.weekly) : null;
+  const bigWeeks = weeksOfSales !== null && weeksOfSales > BIG_ORDER_WEEKS ? weeksOfSales : null;
 
   function save() {
     // Check here for a quick answer; the server checks again (app/actions.ts).
     if (kind === "ordered") {
-      if (!qty || !Number.isFinite(qtyNum) || qtyNum <= 0) return setError(`Enter how many ${props.unit} you ordered.`);
+      if (!qty || !Number.isInteger(qtyNum) || qtyNum <= 0)
+        return setError(`Enter how many ${props.unit} you ordered, as a whole number.`);
       if (!orderDate) return setError("Enter the day you ordered.");
       if (orderDate > props.today) return setError("The order date can't be after today.");
+      if (bigWeeks !== null && !confirmBig) return setConfirmBig(true);
     }
     startSaving(async () => {
       const result = await saveHandled({ itemCode: props.code, kind, qty: qtyNum, orderDate, note });
@@ -103,6 +108,16 @@ function Dialog(props: {
           />
         </fieldset>
 
+        {kind === "ordered" && props.phoneOrders.length > 0 && (
+          <p className="mt-4 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
+            You already recorded{" "}
+            {props.phoneOrders
+              .map((p) => `${p.qty.toLocaleString("en-US")} ${props.unit} on ${day(p.ordered)}`)
+              .join(" and ")}
+            . Only save if this is another, separate order.
+          </p>
+        )}
+
         {kind === "ordered" && (
           <div className="mt-4 grid grid-cols-2 gap-3">
             <label className="text-sm">
@@ -110,11 +125,13 @@ function Dialog(props: {
               <input
                 type="number"
                 min={1}
+                step={1}
                 inputMode="numeric"
                 value={qty}
                 onChange={(e) => {
                   setQty(e.target.value);
                   setError("");
+                  setConfirmBig(false);
                 }}
                 className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
@@ -151,6 +168,12 @@ function Dialog(props: {
           />
         </label>
 
+        {confirmBig && bigWeeks !== null && (
+          <p className="mt-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
+            That&apos;s about {bigWeeks} weeks of sales ({props.weekly.toLocaleString("en-US")} {props.unit} a week). Is
+            that right? Press Save again to confirm.
+          </p>
+        )}
         {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
 
         <div className="mt-5 flex justify-end gap-2">
@@ -165,7 +188,7 @@ function Dialog(props: {
             disabled={saving}
             className="rounded-lg bg-navy-800 disabled:opacity-60 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? "Saving…" : confirmBig ? "Yes, save" : "Save"}
           </button>
         </div>
       </div>

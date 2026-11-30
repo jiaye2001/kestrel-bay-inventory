@@ -19,7 +19,7 @@ export async function saveHandled(input: {
 
   if (input.kind === "ordered") {
     const qty = Number(input.qty);
-    if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Enter how many you ordered." };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: "Enter how many you ordered, as a whole number." };
     if (!input.orderDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.orderDate)) return { ok: false, error: "Enter the day you ordered." };
     if (input.orderDate > TODAY) return { ok: false, error: "The order date can't be after today." };
     await insertHandled({ itemCode: input.itemCode, kind: "ordered", qty, orderDate: input.orderDate, note, handledOn: TODAY });

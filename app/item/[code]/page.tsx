@@ -88,7 +88,15 @@ function Detail({ r }: { r: ItemResult }) {
           </p>
         </div>
         {!r.dead && (
-          <HandledForm code={r.item.code} unit={r.unit} leadWeeks={r.leadWeeks ?? 0} vendor={r.vendorLabel} today={TODAY} />
+          <HandledForm
+            code={r.item.code}
+            unit={r.unit}
+            leadWeeks={r.leadWeeks ?? 0}
+            vendor={r.vendorLabel}
+            today={TODAY}
+            weekly={r.demand.weekly}
+            phoneOrders={r.incoming.filter((i) => i.source === "phone").map((i) => ({ qty: i.qty, ordered: i.ordered }))}
+          />
         )}
       </div>
 
