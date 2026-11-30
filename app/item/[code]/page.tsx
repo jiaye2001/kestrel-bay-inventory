@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { draftItems, type ItemDetail } from "./draft-item";
 import HandledForm from "./handled-form";
+import InfoTip from "../../info-tip";
 
-const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+// Whole units everywhere, so Dana can check the math on a calculator (D30).
+const num = (n: number) => Math.round(n).toLocaleString("en-US");
 const day = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const dayYear = (iso: string) =>
@@ -74,25 +76,30 @@ function Detail({ item }: { item: ItemDetail }) {
         />
       </div>
 
-      {/* The answer in one sentence, then the math. */}
+      {/* Three key numbers first, then one line of math. */}
       <section className="mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-        <p className="text-base">
-          {lateQty > 0 ? `Without the late ${item.incoming.find((p) => p.late)?.po}, it` : "It"} runs out around{" "}
-          <b>{day(item.runsOut)}</b>. A new order placed today arrives around <b>{day(item.earliestArrival)}</b>. To
-          last until then plus {item.extraWeeks} weeks extra, we&apos;re short{" "}
-          <b>
-            {num(item.shortBy)} {item.unit}
-          </b>
-          .
-        </p>
-        <p className="mt-2 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <KeyNumber
+            label="Runs out"
+            value={day(item.runsOut)}
+            sub={lateQty > 0 ? "without the late order" : undefined}
+            info={INFO.runsOut}
+          />
+          <KeyNumber label="New order arrives" value={day(item.earliestArrival)} sub="if ordered today" info={INFO.arrives} />
+          <KeyNumber
+            label="Short by"
+            value={`${num(item.shortBy)} ${item.unit}`}
+            sub={`incl. ${item.extraWeeks} weeks extra`}
+            info={INFO.shortBy}
+          />
+        </div>
+        <p className="mt-3 rounded-md bg-navy-50 px-3 py-2 font-mono text-sm text-navy-900">
           {num(item.weekly)} a week × {cover} weeks − {num(onHand)} on hand − {num(onTimeQty)} on the way ={" "}
           {num(item.shortBy)} {item.unit} short
         </p>
         {lateQty > 0 && (
           <p className="mt-2 text-sm text-amber-800">
-            The late order ({num(lateQty)} {item.unit}) isn&apos;t counted above, because its arrival date is unknown.
-            If it arrives, it covers the gap.
+            Not counting late {item.incoming.find((p) => p.late)?.po} ({num(lateQty)} {item.unit}), arrival unknown.
           </p>
         )}
       </section>
@@ -124,16 +131,23 @@ function Detail({ item }: { item: ItemDetail }) {
               <span>{num(item.last8Avg)} a week</span>
             </li>
             <li className="flex justify-between font-medium">
-              <span>Same weeks last year</span>
+              <span className="inline-flex items-center gap-1">
+                Same weeks last year
+                <InfoTip text={`We use the higher of the two, so a slow October doesn't hide the holidays. Last year: ${item.lastYearNote}.`} />
+              </span>
               <span>{num(item.lastYearAvg)} a week ✓</span>
             </li>
           </ul>
-          <p className="mt-1 text-xs text-neutral-500">
-            Uses the higher one, so a slow October doesn&apos;t hide the holidays. Last year: {item.lastYearNote}.
-          </p>
-          <h3 className="mt-3 text-sm font-medium">Booked, not shipped yet</h3>
+          <h3 className="mt-4 text-sm font-medium">Booked, not shipped yet</h3>
           <MiniTable
-            head={["Week of", "Booked", "Planned for"]}
+            head={[
+              "Week of",
+              "Booked",
+              <span key="p" className="inline-flex items-center gap-1">
+                We plan for
+                <InfoTip text="The bigger of booked orders and usual sales, so nothing is counted twice." alignRight />
+              </span>,
+            ]}
             rows={item.weeks
               .filter((w) => w.booked > 0)
               .map((w) => [day(w.start), num(w.booked), num(Math.max(w.booked, w.demand))])}
@@ -147,9 +161,6 @@ function Detail({ item }: { item: ItemDetail }) {
               rows={item.booked.map((b) => [day(b.ship), b.customer, num(b.qty)])}
             />
           </details>
-          <p className="mt-1 text-xs text-neutral-500">
-            Each week plans for the bigger of booked orders and usual sales, so nothing is counted twice.
-          </p>
         </Card>
 
         <Card title="What's coming" total={`${num(lateQty + onTimeQty)} ${item.unit}`}>
@@ -168,7 +179,10 @@ function Detail({ item }: { item: ItemDetail }) {
                 <li>
                   Our estimate: {dayYear(p.ourEstimate)} (ordered + {item.leadWeeks} weeks)
                 </li>
-                <li>BlueTide date: {dayYear(p.blueTideDue)}</li>
+                <li className="inline-flex items-center gap-1">
+                  BlueTide date: {dayYear(p.blueTideDue)}
+                  <InfoTip text={INFO.wasDue} alignRight />
+                </li>
               </ul>
             </div>
           ))}
@@ -203,10 +217,31 @@ function Detail({ item }: { item: ItemDetail }) {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-neutral-500">
-          Each week uses the bigger of usual sales and booked orders. Negative means we&apos;d be short.
+          Red means we&apos;d be short that week.
         </p>
       </details>
     </>
+  );
+}
+
+const INFO = {
+  runsOut: "The day we run out at our usual weekly sales, counting stock in New Bedford, Providence and Harbor.",
+  arrives: "Today plus how long this vendor really takes.",
+  shortBy: "How much more we need to last until a new order arrives, plus extra in case it's late.",
+  wasDue:
+    "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
+};
+
+function KeyNumber({ label, value, sub, info }: { label: string; value: string; sub?: string; info: string }) {
+  return (
+    <div className="rounded-lg bg-neutral-50 px-4 py-3">
+      <p className="inline-flex items-center gap-1 text-sm text-neutral-600">
+        {label}
+        <InfoTip text={info} />
+      </p>
+      <p className="text-2xl font-semibold text-navy-900">{value}</p>
+      {sub && <p className="text-xs text-neutral-500">{sub}</p>}
+    </div>
   );
 }
 
@@ -222,13 +257,13 @@ function Card({ title, total, children }: { title: string; total: string; childr
   );
 }
 
-function MiniTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+function MiniTable({ head, rows }: { head: React.ReactNode[]; rows: React.ReactNode[][] }) {
   return (
     <table className="w-full text-sm">
       <thead>
         <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-          {head.map((h) => (
-            <th key={h} className="py-1 font-medium">
+          {head.map((h, i) => (
+            <th key={i} className="py-1 font-medium">
               {h}
             </th>
           ))}

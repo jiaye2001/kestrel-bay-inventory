@@ -26,7 +26,7 @@ export type ItemDetail = {
   last8Avg: number;
   lastYearAvg: number;
   lastYearNote: string;
-  weekly: number; // the higher of the two
+  weekly: number; // the higher of the two, rounded to whole units (D30)
   booked: Booked[];
   incoming: IncomingPo[];
   runsOut: string;
@@ -40,8 +40,8 @@ let stock = 90;
 for (let i = 0; i < 14; i++) {
   const d = new Date(Date.UTC(2026, 10, 16 + i * 7)).toISOString().slice(0, 10);
   const booked = [34, 33, 24][i] ?? 0;
-  stock = Math.round((stock - 45.9) * 10) / 10;
-  weeks.push({ start: d, demand: 45.9, booked, arriving: 0, endStock: stock });
+  stock = stock - Math.max(46, booked);
+  weeks.push({ start: d, demand: 46, booked, arriving: 0, endStock: stock });
 }
 
 export const draftItems: Record<string, ItemDetail> = {
@@ -61,7 +61,7 @@ export const draftItems: Record<string, ItemDetail> = {
     last8Avg: 39.1,
     lastYearAvg: 45.9,
     lastYearNote: "Nov 16, 2025 to Feb 21, 2026 (14 weeks)",
-    weekly: 45.9,
+    weekly: 46,
     booked: [
       { ship: "2026-11-16", customer: "Seabright Markets", qty: 17 },
       { ship: "2026-11-19", customer: "Kettle Kitchen", qty: 1 },
@@ -85,7 +85,7 @@ export const draftItems: Record<string, ItemDetail> = {
     ],
     runsOut: "2026-11-29",
     earliestArrival: "2027-02-08",
-    shortBy: 553,
+    shortBy: 554,
     weeks,
   },
 };
