@@ -4,6 +4,7 @@ import { addDays, worstWeek, type ItemResult } from "./calc";
 import { HANDLED_DAYS, LOCATION_NAMES } from "./config";
 
 export type OrderNowRow = {
+  handled: string | null; // green tag: what Dana told the app (D34)
   code: string;
   name: string;
   vendor: string;
@@ -15,6 +16,7 @@ export type OrderNowRow = {
 };
 
 export type LateRow = {
+  handled: string | null; // green tag: what Dana told the app (D34)
   code: string;
   name: string;
   vendor: string;
@@ -27,6 +29,7 @@ export type LateRow = {
 };
 
 export type StuckRow = {
+  handled: string | null; // green tag: what Dana told the app (D34)
   code: string;
   name: string;
   vendor: string;
@@ -82,6 +85,16 @@ function where(lots: { location: string; qty: number }[]): string {
     .join(" · ");
 }
 
+// "You ordered 300 on Nov 16" / "Handled until Nov 23" / null
+export function handledTag(r: ItemResult): string | null {
+  const parts = r.incoming
+    .filter((i) => i.source === "phone")
+    .map((i) => `You ordered ${Math.round(i.qty).toLocaleString("en-US")} on ${shortDate(i.ordered)}`);
+  if (r.matches.length) parts.push(`Your order is in BlueTide as ${r.matches.map((m) => m.po).join(", ")}`);
+  if (r.handledNote) parts.push(`Handled until ${shortDate(addDays(r.handledNote.handledOn, HANDLED_DAYS))}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 function stuckNote(r: ItemResult): string | undefined {
   if (r.dead) return r.item.code.startsWith("ZZ-") ? "Old-system item" : "Discontinued";
   if (r.demand.stopped) return r.demand.lastSale ? `No sales since ${month(r.demand.lastSale)}` : "No sales";
@@ -101,6 +114,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       shortBy: Math.round(r.shortBy),
       unit: r.unit,
       shortNote: shortNote(r),
+      handled: handledTag(r),
     }))
     .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21
 
@@ -118,6 +132,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         po: late.ref,
         poQty: Math.round(late.qty),
         poDue: late.blueTideDue,
+        handled: handledTag(r),
       };
     });
 
@@ -140,6 +155,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         where: where(shown),
         atHarbor: shown.some((l) => l.location === "HCS"),
         note: stuckNote(r),
+        handled: handledTag(r),
       };
     })
     .sort((a, b) => b.value - a.value); // D21

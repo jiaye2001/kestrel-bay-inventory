@@ -39,11 +39,13 @@ export default function MondayScreen(props: {
   handled: HandledRow[];
 }) {
   const [tab, setTab] = useState<Tab>("order");
-  const stuckValue = props.stuck.reduce((sum, r) => sum + r.value, 0);
+  // Tab numbers count what's still to do; handled rows sit in the lower block (D34).
+  const todo = <T extends { handled: string | null }>(rows: T[]) => rows.filter((r) => !r.handled);
+  const stuckValue = todo(props.stuck).reduce((sum, r) => sum + r.value, 0);
 
   const tabs: { id: Tab; label: string; badge: string; dot: string }[] = [
-    { id: "order", label: "Order now", badge: String(props.orderNow.length), dot: "bg-red-600" },
-    { id: "late", label: "Late shipment", badge: String(props.lateShipment.length), dot: "bg-yellow-400" },
+    { id: "order", label: "Order now", badge: String(todo(props.orderNow).length), dot: "bg-red-600" },
+    { id: "late", label: "Late shipment", badge: String(todo(props.lateShipment).length), dot: "bg-yellow-400" },
     { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-400" },
     { id: "handled", label: "Handled", badge: String(props.handled.length), dot: "bg-neutral-400" },
   ];
@@ -135,13 +137,19 @@ function Choice<T extends string>(props: {
   );
 }
 
-function ItemLink({ code, name }: { code: string; name: string }) {
+function ItemLink({ code, name, handled }: { code: string; name: string; handled?: string | null }) {
   return (
     <span>
       <Link href={`/item/${encodeURIComponent(code)}`} className="font-medium text-navy-600 hover:underline">
         {code}
       </Link>
       <span className="text-neutral-600"> · {name}</span>
+      {/* Green = something Dana told the app (same green as the item page). */}
+      {handled && (
+        <span className="mt-0.5 block w-fit rounded bg-green-50 px-1.5 py-0.5 text-xs text-green-800 ring-1 ring-green-200">
+          {handled}
+        </span>
+      )}
     </span>
   );
 }
@@ -159,7 +167,26 @@ function groupRows<T>(rows: T[], key: (r: T) => string | null): [string | null, 
 function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
   const sorted = [...rows].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
-  const groups = groupRows(sorted, (r) => (group === "vendor" ? r.vendor : null));
+  const toGroups = (list: OrderNowRow[]): TableGroup[] =>
+    groupRows(list, (r) => (group === "vendor" ? r.vendor : null)).map(([title, rs]) => ({
+      title,
+      rows: rs.map((r) => ({
+        key: r.code,
+        border: "border-red-600",
+        cells: [
+          <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
+          <b key="r">{day(r.runsOut)}</b>,
+          day(r.earliestArrival),
+          <span key="s">
+            <b>
+              {num(r.shortBy)} {r.unit}
+            </b>
+            <span className="block text-xs text-neutral-500">{r.shortNote}</span>
+          </span>,
+          r.vendor,
+        ],
+      })),
+    }));
 
   return (
     <>
@@ -174,7 +201,10 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
           ]}
         />
       </TabIntro>
-      <Table
+      <SplitTable
+        rows={sorted}
+        toGroups={toGroups}
+        empty="Nothing to order right now."
         head={[
           { label: "Item" },
           { label: "Runs out", info: INFO.runsOut },
@@ -182,25 +212,6 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
           { label: "Short by", info: INFO.shortBy },
           { label: "Vendor" },
         ]}
-        groups={groups.map(([title, list]) => ({
-          title,
-          rows: list.map((r) => ({
-            key: r.code,
-            border: "border-red-600",
-            cells: [
-              <ItemLink key="i" code={r.code} name={r.name} />,
-              <b key="r">{day(r.runsOut)}</b>,
-              day(r.earliestArrival),
-              <span key="s">
-                <b>
-                  {num(r.shortBy)} {r.unit}
-                </b>
-                <span className="block text-xs text-neutral-500">{r.shortNote}</span>
-              </span>,
-              r.vendor,
-            ],
-          })),
-        }))}
       />
     </>
   );
@@ -209,12 +220,12 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
 function HandledTab({ rows }: { rows: HandledRow[] }) {
   return (
     <>
-      <TabIntro text="What you told the app: phone orders not in BlueTide yet, and items you said you know about (hidden for 7 days)." />
+      <TabIntro text="Everything you told the app: phone orders not in BlueTide yet, and items you marked as handled (for 7 days)." />
       {rows.length === 0 ? (
         <p className="text-sm text-neutral-500">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
       ) : (
         <Table
-          head={[{ label: "Item" }, { label: "You said" }, { label: "Hidden until" }, { label: "Note" }]}
+          head={[{ label: "Item" }, { label: "You said" }, { label: "Until" }, { label: "Note" }]}
           groups={[
             {
               title: null,
@@ -235,23 +246,17 @@ function LateTab({ rows }: { rows: LateRow[] }) {
   return (
     <>
       <TabIntro text="Only OK if an overdue order arrives. Arrival date unknown." />
-      <Table
-        head={[
-          { label: "Item" },
-          { label: "Left" },
-          { label: "Runs out without it", info: INFO.runsOutWithout },
-          { label: "Covered only by" },
-          { label: "Was due", info: INFO.wasDue },
-          { label: "Vendor" },
-        ]}
-        groups={[
+      <SplitTable
+        rows={rows}
+        empty="Nothing depends on a late order."
+        toGroups={(list) => [
           {
             title: null,
-            rows: rows.map((r) => ({
+            rows: list.map((r) => ({
               key: r.code,
               border: "border-yellow-400",
               cells: [
-                <ItemLink key="i" code={r.code} name={r.name} />,
+                <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
                 `${num(r.onHand)} ${r.unit}`,
                 <b key="r">{day(r.runsOut)}</b>,
                 `${r.po} (${num(r.poQty)} ${r.unit})`,
@@ -260,6 +265,14 @@ function LateTab({ rows }: { rows: LateRow[] }) {
               ],
             })),
           },
+        ]}
+        head={[
+          { label: "Item" },
+          { label: "Left" },
+          { label: "Runs out without it", info: INFO.runsOutWithout },
+          { label: "Covered only by" },
+          { label: "Was due", info: INFO.wasDue },
+          { label: "Vendor" },
         ]}
       />
     </>
@@ -320,15 +333,41 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
         ? urgency(a) - urgency(b) || b.value - a.value
         : a.firstExpiry.localeCompare(b.firstExpiry),
   );
-  const groups = groupRows(sorted, (r) =>
-    group === "vendor"
-      ? r.vendor
-      : group === "harbor"
-        ? r.atHarbor
-          ? "Has stock at Harbor (paying storage)"
-          : "Not at Harbor"
-        : null,
-  );
+  const toGroups = (list: StuckRow[]): TableGroup[] =>
+    groupRows(list, (r) =>
+      group === "vendor"
+        ? r.vendor
+        : group === "harbor"
+          ? r.atHarbor
+            ? "Has stock at Harbor (paying storage)"
+            : "Not at Harbor"
+          : null,
+    ).map(([title, rs]) => ({
+      title,
+      rows: rs.map((r) => ({
+        key: r.code,
+        border: stuckBorder(r),
+        cells: [
+          <span key="i">
+            <ItemLink code={r.code} name={r.name} handled={r.handled} />
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+              {r.vendor}
+              {/* Gray tag, not a status color: it's the reason, not a new status. */}
+              {r.note && (
+                <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700 ring-1 ring-neutral-300">
+                  {r.note}
+                </span>
+              )}
+            </span>
+          </span>,
+          <b key="v">{money(r.value)}</b>,
+          <Qty key="u" n={r.underSix} unit={r.unit} color="text-orange-700" />,
+          <Qty key="s" n={r.soonUnderSix} unit={r.unit} color="text-orange-500" />,
+          <Qty key="e" n={r.expired} unit={r.unit} color="text-neutral-600" />,
+          r.where,
+        ],
+      })),
+    }));
 
   return (
     <>
@@ -355,7 +394,10 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
         />
       </TabIntro>
       <Legend />
-      <Table
+      <SplitTable
+        rows={sorted}
+        toGroups={toGroups}
+        empty="Nothing stuck right now."
         head={[
           { label: "Item" },
           { label: "Value", info: INFO.value },
@@ -364,33 +406,37 @@ function StuckTab({ rows }: { rows: StuckRow[] }) {
           { label: "Expired", info: INFO.expired },
           { label: "Where" },
         ]}
-        groups={groups.map(([title, list]) => ({
-          title,
-          rows: list.map((r) => ({
-            key: r.code,
-            border: stuckBorder(r),
-            cells: [
-              <span key="i">
-                <ItemLink code={r.code} name={r.name} />
-                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
-                  {r.vendor}
-                  {/* Gray tag, not a status color: it's the reason, not a new status. */}
-                  {r.note && (
-                    <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700 ring-1 ring-neutral-300">
-                      {r.note}
-                    </span>
-                  )}
-                </span>
-              </span>,
-              <b key="v">{money(r.value)}</b>,
-              <Qty key="u" n={r.underSix} unit={r.unit} color="text-orange-700" />,
-              <Qty key="s" n={r.soonUnderSix} unit={r.unit} color="text-orange-500" />,
-              <Qty key="e" n={r.expired} unit={r.unit} color="text-neutral-600" />,
-              r.where,
-            ],
-          })),
-        }))}
       />
+    </>
+  );
+}
+
+// To-do rows on top; rows Dana already handled in a collapsed, grayed block below (D34).
+function SplitTable<T extends { handled: string | null }>(props: {
+  head: Head[];
+  rows: T[];
+  toGroups: (rows: T[]) => TableGroup[];
+  empty: string;
+}) {
+  const todo = props.rows.filter((r) => !r.handled);
+  const done = props.rows.filter((r) => r.handled);
+  return (
+    <>
+      {todo.length > 0 ? (
+        <Table head={props.head} groups={props.toGroups(todo)} />
+      ) : (
+        <p className="text-sm text-neutral-500">{done.length ? "Everything here is handled." : props.empty}</p>
+      )}
+      {done.length > 0 && (
+        <details className="mt-4 rounded-md bg-neutral-50 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium text-green-800">
+            Already handled ({done.length})
+          </summary>
+          <div className="mt-2 opacity-75">
+            <Table head={props.head} groups={props.toGroups(done)} />
+          </div>
+        </details>
+      )}
     </>
   );
 }

@@ -288,12 +288,14 @@ describe("putting it together", () => {
     expect(r.status).toBe("order");
   });
 
-  it("moves an item to Handled for 7 days after 'I know about it'", () => {
+  it("marks an item handled for 7 days after 'I know about it', without changing its numbers (D34)", () => {
     const know = { id: 2, itemCode: shrimp.code, kind: "know" as const, qty: null, orderDate: null, note: "", handledOn: "2026-11-12", rejectedPos: [] };
-    expect(calcItem(shrimp, data({ sales: weeklySales(46), handled: [know] }), TODAY).status).toBe("handled");
-    expect(calcItem(shrimp, data({ sales: weeklySales(46), handled: [{ ...know, handledOn: "2026-11-09" }] }), TODAY).status).toBe(
-      "order",
-    );
+    const marked = calcItem(shrimp, data({ sales: weeklySales(46), handled: [know] }), TODAY);
+    expect(marked.handled).toBe(true);
+    expect(marked.status).toBe("order"); // stays in its tab, moves to the lower block
+    expect(marked.shortBy).toBe(554);
+    const expired = calcItem(shrimp, data({ sales: weeklySales(46), handled: [{ ...know, handledOn: "2026-11-09" }] }), TODAY);
+    expect(expired.handled).toBe(false);
   });
 
   it("never suggests ordering an item that stopped selling", () => {

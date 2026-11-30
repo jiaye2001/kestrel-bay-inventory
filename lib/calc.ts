@@ -446,7 +446,7 @@ export function stuckLots(stock: Stock, weekly: number, today: string): StuckLot
 
 // ---------- Putting it together for one item ----------
 
-export type Status = "order" | "late" | "stuck" | "handled" | "ok";
+export type Status = "order" | "late" | "stuck" | "ok";
 
 export type ItemResult = {
   item: Item;
@@ -473,7 +473,8 @@ export type ItemResult = {
   stuck: StuckLots;
   stuckValue: number;
   harborTooLong: { weeksOfCover: number | null } | null; // null weeks = stopped selling
-  handledNote: Handled | null; // active "I know about it"
+  handledNote: Handled | null; // active "I know about it" (7 days)
+  handled: boolean; // Dana told the app something: a phone order or "I know about it" (D34)
   flags: string[];
 };
 
@@ -522,15 +523,9 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     null;
 
   const isStuck = stuckValue > 0 || harborTooLong !== null;
-  const status: Status = handledNote
-    ? "handled"
-    : needsOrder
-      ? "order"
-      : dependsOnLate
-        ? "late"
-        : isStuck
-          ? "stuck"
-          : "ok";
+  // The item stays in its own tab; "handled" only moves it to the lower block (D34).
+  const status: Status = needsOrder ? "order" : dependsOnLate ? "late" : isStuck ? "stuck" : "ok";
+  const handled = handledNote !== null || incoming.some((i) => i.source === "phone") || matches.length > 0;
 
   return {
     item,
@@ -558,6 +553,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     stuckValue: Math.round(stuckValue),
     harborTooLong,
     handledNote,
+    handled,
     flags,
   };
 }
