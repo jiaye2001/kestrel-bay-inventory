@@ -1,0 +1,80 @@
+// All SQL lives here. Plain queries, values passed as parameters (decision D8).
+// This file only loads and saves rows; the math is in calc.ts.
+import { neon } from "@neondatabase/serverless";
+import type { Data, Handled } from "./calc";
+
+const sql = neon(process.env.DATABASE_URL!);
+
+// Postgres numeric comes back as text; make it a number.
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export async function loadData(): Promise<Data> {
+  const [items, lots, pos, sales, customers, handled] = await Promise.all([
+    sql`select code, description, storage, pack_size, sell_uom, vendor_code, status from items`,
+    sql`select snapshot_date::text, item_code, location, lot_no, qty, uom, expiry_date::text, unit_cost from inventory_lots`,
+    sql`select po_no, line_no, item_code, order_date::text, expected_date::text, qty_ordered, qty_received, uom, status
+        from purchase_orders where status <> 'Cancelled'`,
+    sql`select order_no, order_date::text, ship_date::text, customer_code, customer_name, item_code, qty, unit_price, status
+        from sales_lines where status in ('INVOICED', 'OPEN')`,
+    sql`select code, type from customers`,
+    sql`select id, item_code, kind, qty, order_date::text, note, handled_on::text, rejected_pos from handled`,
+  ]);
+  return {
+    items: items.map((r) => ({
+      code: r.code,
+      description: r.description,
+      storage: r.storage,
+      packSize: r.pack_size,
+      sellUom: r.sell_uom,
+      vendorCode: r.vendor_code,
+      status: r.status,
+    })),
+    lots: lots.map((r) => ({
+      snapshotDate: r.snapshot_date,
+      itemCode: r.item_code,
+      location: r.location,
+      lotNo: r.lot_no,
+      qty: Number(r.qty),
+      uom: r.uom,
+      expiryDate: r.expiry_date,
+      unitCost: n(r.unit_cost),
+    })),
+    pos: pos.map((r) => ({
+      poNo: r.po_no,
+      lineNo: r.line_no,
+      itemCode: r.item_code,
+      orderDate: r.order_date,
+      expectedDate: r.expected_date,
+      qtyOrdered: Number(r.qty_ordered),
+      qtyReceived: Number(r.qty_received),
+      uom: r.uom,
+      status: r.status,
+    })),
+    sales: sales.map((r) => ({
+      orderNo: r.order_no,
+      orderDate: r.order_date,
+      shipDate: r.ship_date,
+      customerCode: r.customer_code,
+      customerName: r.customer_name,
+      itemCode: r.item_code,
+      qty: Number(r.qty),
+      unitPrice: n(r.unit_price),
+      status: r.status,
+    })),
+    customers: customers.map((r) => ({ code: r.code, type: r.type })),
+    handled: handled.map((r) => toHandled(r)),
+  };
+}
+
+function toHandled(r: Record<string, unknown>): Handled {
+  return {
+    id: Number(r.id),
+    itemCode: String(r.item_code),
+    kind: r.kind as Handled["kind"],
+    qty: n(r.qty),
+    orderDate: (r.order_date as string | null) ?? null,
+    note: String(r.note ?? ""),
+    handledOn: String(r.handled_on),
+    rejectedPos: (r.rejected_pos as string[]) ?? [],
+  };
+}
