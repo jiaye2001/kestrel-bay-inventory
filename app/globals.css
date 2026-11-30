@@ -1,26 +1,51 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Theme color: deep sea navy. Status colors (red, amber, orange) stay separate. */
+@theme {
+  --color-navy-50: #eef3fa;
+  --color-navy-100: #d6e2f2;
+  --color-navy-600: #1f4e8c;
+  --color-navy-800: #13315c;
+  --color-navy-900: #0b2545;
 }
 
+/* Light theme only for v1. */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f7f9fc;
+  color: #171717;
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Loading screen: boat bobbing on a wave. Only moves if the user allows motion. */
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+@keyframes drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-40px); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boat-bob { animation: bob 1.8s ease-in-out infinite; transform-origin: 50% 80%; }
+  .wave-drift { animation: drift 1.8s linear infinite; }
+}
+/* Wait a moment before showing, so fast loads don't flash the boat. */
+.loader-delay { opacity: 0; animation: fade-in 0.3s ease-out 0.4s forwards; }
+
+/* Short fade when switching tabs, so the change feels smooth. */
+@keyframes tab-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab-fade { animation: tab-in 0.3s ease-out; }
 }
