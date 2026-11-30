@@ -95,6 +95,7 @@ function Detail({ r }: { r: ItemResult }) {
           weekly={r.demand.weekly}
           phoneOrders={r.incoming.filter((i) => i.source === "phone").map((i) => ({ qty: i.qty, ordered: i.ordered }))}
           canOrder={!r.dead && r.leadWeeks !== null}
+          alreadyHandled={r.handled}
         />
       </div>
 

@@ -28,6 +28,7 @@ type Props = {
   weekly: number; // usual weekly sales, for the "is that right?" check
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
   canOrder: boolean; // false for old-system / discontinued items: only "I know about it"
+  alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
 };
 
 export default function HandledForm(props: Props) {
@@ -35,11 +36,21 @@ export default function HandledForm(props: Props) {
 
   return (
     <>
+      {/* Before: a strong "I've handled this". After: a quiet "Add another…", so the
+          page doesn't look like it still needs handling (D35). */}
       <button
         onClick={() => setOpen(true)}
-        className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
+        className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-300 active:scale-[0.98] ${
+          props.alreadyHandled
+            ? "bg-white text-navy-800 ring-1 ring-navy-600 hover:bg-navy-50"
+            : "bg-navy-800 text-white hover:bg-navy-900"
+        }`}
       >
-        I&apos;ve handled this
+        {props.alreadyHandled
+          ? props.canOrder
+            ? "Add another order or note"
+            : "Add another note"
+          : "I've handled this"}
       </button>
       {open && <Dialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -90,7 +101,7 @@ function Dialog(props: Props & { onClose: () => void }) {
         className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
       >
         <h2 id="handled-title" className="text-lg font-semibold text-navy-900">
-          I&apos;ve handled {props.code}
+          {props.alreadyHandled ? `Add to ${props.code}` : `I've handled ${props.code}`}
         </h2>
         <p className="mt-0.5 text-sm text-neutral-500">Tell the app something BlueTide doesn&apos;t know yet.</p>
 
