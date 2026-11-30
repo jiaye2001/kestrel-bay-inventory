@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import InfoTip from "./info-tip";
-import type { LateRow, OrderNowRow, StuckRow } from "./draft-data";
+import type { HandledRow, LateRow, OrderNowRow, StuckRow } from "@/lib/view";
 
 type Tab = "order" | "late" | "stuck" | "handled";
 
 const money = (n: number) => "$" + n.toLocaleString("en-US");
 const num = (n: number) => n.toLocaleString("en-US");
-const day = (iso: string) =>
-  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const day = (iso: string | null) =>
+  iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
 
 // One-sentence rules shown behind the ⓘ next to column headers.
 const INFO = {
@@ -36,6 +36,7 @@ export default function MondayScreen(props: {
   orderNow: OrderNowRow[];
   lateShipment: LateRow[];
   stuck: StuckRow[];
+  handled: HandledRow[];
 }) {
   const [tab, setTab] = useState<Tab>("order");
   const stuckValue = props.stuck.reduce((sum, r) => sum + r.value, 0);
@@ -44,7 +45,7 @@ export default function MondayScreen(props: {
     { id: "order", label: "Order now", badge: String(props.orderNow.length), dot: "bg-red-600" },
     { id: "late", label: "Late shipment", badge: String(props.lateShipment.length), dot: "bg-amber-500" },
     { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-600" },
-    { id: "handled", label: "Handled", badge: "0", dot: "bg-neutral-400" },
+    { id: "handled", label: "Handled", badge: String(props.handled.length), dot: "bg-neutral-400" },
   ];
 
   return (
@@ -65,10 +66,6 @@ export default function MondayScreen(props: {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
-        <p className="mb-3 rounded-md bg-white px-3 py-2 text-sm text-neutral-600 ring-1 ring-neutral-200">
-          Draft layout. Rows marked &ldquo;Sample&rdquo; use made-up numbers.
-        </p>
-
         <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Sections">
           {tabs.map((t) => {
             const active = tab === t.id;
@@ -97,12 +94,7 @@ export default function MondayScreen(props: {
           {tab === "order" && <OrderNowTab rows={props.orderNow} />}
           {tab === "late" && <LateTab rows={props.lateShipment} />}
           {tab === "stuck" && <StuckTab rows={props.stuck} />}
-          {tab === "handled" && (
-            <>
-              <TabIntro text="Items you marked as handled in the last 7 days." />
-              <p className="text-sm text-neutral-500">Nothing marked yet.</p>
-            </>
-          )}
+          {tab === "handled" && <HandledTab rows={props.handled} />}
         </section>
       </main>
     </div>
@@ -143,16 +135,13 @@ function Choice<T extends string>(props: {
   );
 }
 
-function ItemLink({ code, name, sample }: { code: string; name: string; sample?: boolean }) {
+function ItemLink({ code, name }: { code: string; name: string }) {
   return (
     <span>
       <Link href={`/item/${encodeURIComponent(code)}`} className="font-medium text-navy-600 hover:underline">
         {code}
       </Link>
       <span className="text-neutral-600"> · {name}</span>
-      {sample && (
-        <span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">Sample</span>
-      )}
     </span>
   );
 }
@@ -169,7 +158,7 @@ function groupRows<T>(rows: T[], key: (r: T) => string | null): [string | null, 
 
 function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
-  const sorted = [...rows].sort((a, b) => a.runsOut.localeCompare(b.runsOut));
+  const sorted = [...rows].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const groups = groupRows(sorted, (r) => (group === "vendor" ? r.vendor : null));
 
   return (
@@ -199,20 +188,45 @@ function OrderNowTab({ rows }: { rows: OrderNowRow[] }) {
             key: r.code,
             border: "border-red-600",
             cells: [
-              <ItemLink key="i" code={r.code} name={r.name} sample={r.sample} />,
+              <ItemLink key="i" code={r.code} name={r.name} />,
               <b key="r">{day(r.runsOut)}</b>,
               day(r.earliestArrival),
               <span key="s">
                 <b>
                   {num(r.shortBy)} {r.unit}
                 </b>
-                <span className="block text-xs text-neutral-500">incl. {r.extraWeeks} wk extra</span>
+                <span className="block text-xs text-neutral-500">{r.shortNote}</span>
               </span>,
               r.vendor,
             ],
           })),
         }))}
       />
+    </>
+  );
+}
+
+function HandledTab({ rows }: { rows: HandledRow[] }) {
+  return (
+    <>
+      <TabIntro text="What you told the app: phone orders not in BlueTide yet, and items you said you know about (hidden for 7 days)." />
+      {rows.length === 0 ? (
+        <p className="text-sm text-neutral-500">Nothing yet. Use &ldquo;I&apos;ve handled this&rdquo; on any item page.</p>
+      ) : (
+        <Table
+          head={[{ label: "Item" }, { label: "You said" }, { label: "Hidden until" }, { label: "Note" }]}
+          groups={[
+            {
+              title: null,
+              rows: rows.map((r, i) => ({
+                key: r.code + i,
+                border: "border-neutral-400",
+                cells: [<ItemLink key="i" code={r.code} name={r.name} />, r.said, day(r.until), r.note || "—"],
+              })),
+            },
+          ]}
+        />
+      )}
     </>
   );
 }

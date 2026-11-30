@@ -270,6 +270,7 @@ export type Incoming = {
   blueTideDue: string | null;
   late: boolean; // our estimate is today or earlier and it still isn't here
   handledId?: number;
+  note?: string; // what Dana typed with a phone order
 };
 export type PhoneMatch = { handledId: number; po: string; poOrdered: string };
 
@@ -328,6 +329,7 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
       blueTideDue: null,
       late: estimate <= today,
       handledId: h.id,
+      note: h.note,
     });
   }
   return { incoming, matches, flags };

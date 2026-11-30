@@ -1,0 +1,169 @@
+// Turns calc.ts results into exactly what each screen shows. No new rules here:
+// only picking, sorting and wording.
+import { addDays, worstWeek, type ItemResult } from "./calc";
+import { HANDLED_DAYS, LOCATION_NAMES } from "./config";
+
+export type OrderNowRow = {
+  code: string;
+  name: string;
+  vendor: string;
+  runsOut: string | null;
+  earliestArrival: string;
+  shortBy: number;
+  unit: string;
+  shortNote: string; // "incl. 2 wk extra" or "before PO-260443 lands Jan 25"
+};
+
+export type LateRow = {
+  code: string;
+  name: string;
+  vendor: string;
+  onHand: number;
+  unit: string;
+  runsOut: string | null;
+  po: string;
+  poQty: number;
+  poDue: string | null; // BlueTide's date
+};
+
+export type StuckRow = {
+  code: string;
+  name: string;
+  vendor: string;
+  value: number;
+  underSix: number;
+  soonUnderSix: number;
+  expired: number;
+  unit: string;
+  firstExpiry: string;
+  where: string;
+  atHarbor: boolean;
+  note?: string;
+};
+
+export type HandledRow = {
+  code: string;
+  name: string;
+  said: string; // "I ordered 600 cases on Nov 12" / "I know about it"
+  until: string | null; // when "I know about it" stops hiding the item
+  note: string;
+};
+
+export type MondayData = {
+  orderNow: OrderNowRow[];
+  lateShipment: LateRow[];
+  stuck: StuckRow[];
+  handled: HandledRow[];
+};
+
+const month = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+export const shortDate = (iso: string) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// Where the "short by" number comes from: the end of the window, or a gap before a PO lands (D32).
+export function shortNote(r: ItemResult): string {
+  const worst = worstWeek(r.weeks);
+  if (worst === r.weeks.length - 1) return `incl. ${r.extraWeeks} wk extra`;
+  const next = r.incoming
+    .filter((i) => !i.late && i.estimate >= r.weeks[worst].start)
+    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
+  if (!next) return `by the week of ${shortDate(r.weeks[worst].start)}`;
+  const what = next.source === "phone" ? "your phone order" : next.ref;
+  return `before ${what} lands ${shortDate(next.estimate)}`;
+}
+
+// "Harbor 1,050 · New Bedford 300"
+function where(lots: { location: string; qty: number }[]): string {
+  const byPlace = new Map<string, number>();
+  for (const l of lots) byPlace.set(l.location, (byPlace.get(l.location) ?? 0) + l.qty);
+  return [...byPlace.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([loc, qty]) => `${LOCATION_NAMES[loc] ?? loc} ${Math.round(qty).toLocaleString("en-US")}`)
+    .join(" · ");
+}
+
+function stuckNote(r: ItemResult): string | undefined {
+  if (r.dead) return r.item.code.startsWith("ZZ-") ? "Old-system item" : "Discontinued";
+  if (r.demand.stopped) return r.demand.lastSale ? `No sales since ${month(r.demand.lastSale)}` : "No sales";
+  if (r.harborTooLong?.weeksOfCover) return `${r.harborTooLong.weeksOfCover} weeks of stock`;
+  return undefined;
+}
+
+export function mondayData(results: ItemResult[]): MondayData {
+  const orderNow = results
+    .filter((r) => r.status === "order")
+    .map((r) => ({
+      code: r.item.code,
+      name: r.item.description,
+      vendor: r.vendorLabel,
+      runsOut: r.runsOut,
+      earliestArrival: r.earliestArrival!,
+      shortBy: Math.round(r.shortBy),
+      unit: r.unit,
+      shortNote: shortNote(r),
+    }))
+    .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21
+
+  const lateShipment = results
+    .filter((r) => r.status === "late")
+    .map((r) => {
+      const late = r.incoming.filter((i) => i.late).sort((a, b) => b.qty - a.qty)[0];
+      return {
+        code: r.item.code,
+        name: r.item.description,
+        vendor: r.vendorLabel,
+        onHand: Math.round(r.onHand),
+        unit: r.unit,
+        runsOut: r.runsOut,
+        po: late.ref,
+        poQty: Math.round(late.qty),
+        poDue: late.blueTideDue,
+      };
+    });
+
+  const stuck = results
+    .filter((r) => r.status === "stuck")
+    .map((r) => {
+      const lots = [...r.stuck.underSix, ...r.stuck.soonUnderSix, ...r.stuck.expired];
+      const shown = lots.length ? lots : r.stock.sellable; // Harbor-only: show what's at Harbor
+      const expiries = shown.map((l) => l.expiryDate).filter((d): d is string => !!d).sort();
+      return {
+        code: r.item.code,
+        name: r.item.description,
+        vendor: r.vendorLabel,
+        value: r.stuckValue,
+        underSix: Math.round(r.stuck.underSix.reduce((t, l) => t + l.qty, 0)),
+        soonUnderSix: Math.round(r.stuck.soonUnderSix.reduce((t, l) => t + l.unsold, 0)),
+        expired: Math.round(r.stuck.expired.reduce((t, l) => t + l.qty, 0)),
+        unit: r.unit,
+        firstExpiry: expiries[0] ?? "9999-12-31",
+        where: where(shown),
+        atHarbor: shown.some((l) => l.location === "HCS"),
+        note: stuckNote(r),
+      };
+    })
+    .sort((a, b) => b.value - a.value); // D21
+
+  const handled: HandledRow[] = [];
+  for (const r of results) {
+    if (r.handledNote) {
+      handled.push({
+        code: r.item.code,
+        name: r.item.description,
+        said: "I know about it",
+        until: addDays(r.handledNote.handledOn, HANDLED_DAYS),
+        note: r.handledNote.note,
+      });
+    }
+    for (const i of r.incoming.filter((x) => x.source === "phone")) {
+      handled.push({
+        code: r.item.code,
+        name: r.item.description,
+        said: `I ordered ${Math.round(i.qty).toLocaleString("en-US")} ${r.unit} on ${shortDate(i.ordered)}`,
+        until: null,
+        note: i.note ?? "",
+      });
+    }
+  }
+  return { orderNow, lateShipment, stuck, handled };
+}
