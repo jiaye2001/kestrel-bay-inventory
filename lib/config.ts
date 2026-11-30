@@ -1,0 +1,50 @@
+// Every number the rules depend on lives here (decisions D9, D10, D13, D14, D17).
+// Change a rule by changing one line, not by re-importing data.
+
+// "Today" for all date logic. Never the system clock (D13).
+export const TODAY = "2026-11-16";
+
+// Real lead times and extra stock, from Dana (kickoff call + her email reply).
+// BlueTide's own lead times are wrong (Vietnam says 56 days, Chile is blank),
+// so they are only shown for comparison.
+export const VENDORS: Record<string, { name: string; region: string; leadWeeks: number; extraWeeks: number }> = {
+  BXE: { name: "Bien Xanh", region: "Vietnam", leadWeeks: 12, extraWeeks: 2 },
+  AFS: { name: "Austral Frío", region: "Chile", leadWeeks: 6, extraWeeks: 2 },
+  MNP: { name: "Maritime Northern Pack", region: "Canada", leadWeeks: 2, extraWeeks: 1 },
+  ASP: { name: "Aleutian Shore", region: "Alaska", leadWeeks: 4, extraWeeks: 1 },
+  DLC: { name: "Downeast Lobster", region: "Maine", leadWeeks: 3, extraWeeks: 1 },
+};
+
+// Stock in these locations can be sold. QA-HOLD and DAMAGED can't (D9 ①).
+export const SELLABLE_LOCATIONS = ["NB", "PVD", "HCS"];
+export const LOCATION_NAMES: Record<string, string> = {
+  NB: "New Bedford",
+  PVD: "Providence",
+  HCS: "Harbor",
+  "QA-HOLD": "QA hold",
+  DAMAGED: "Damaged",
+};
+export const HARBOR = "HCS";
+
+// Item status values that mean "still active". Anything else, or a ZZ- code, is dead (D9).
+export const ACTIVE_STATUSES = ["Active", "active", "A", ""];
+export const DEAD_CODE_PREFIX = "ZZ-";
+
+// Demand (D10): the higher of the last N weeks and the same weeks last year.
+export const RECENT_WEEKS = 8;
+
+// Nobody buys frozen with less than this many months left (D17).
+export const SIX_MONTH_LINE_MONTHS = 6;
+
+// Harbor (D14): flag stock at Harbor when weeks of cover exceed the
+// coverage window (lead + extra) by more than this.
+export const HARBOR_EXTRA_WEEKS = 4;
+
+// "I know about it" hides an item for this many days (D12).
+export const HANDLED_DAYS = 7;
+
+// A BlueTide PO placed this many days after a phone order replaces it (D12 auto-match).
+export const AUTO_MATCH_DAYS = 10;
+
+// Customers whose orders aren't real demand (D9): transfers between buildings, the cruise one-off.
+export const NOT_DEMAND_CUSTOMER_TYPES = ["INTERNAL", "CRUISE"];
