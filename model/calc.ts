@@ -21,6 +21,7 @@ import {
 export type Item = {
   code: string;
   description: string;
+  category?: string | null; // as typed in BlueTide: "Shrimp", "SHRIMP", "shrimp"...
   storage: string | null;
   packSize: string | null;
   sellUom: string | null;
@@ -540,7 +541,7 @@ export type ItemResult = {
   lostWeeks: Week[]; // same, but a missed week is gone: what the item page shows (D39)
   runsOut: string | null;
   earliestArrival: string | null;
-  shortBy: number; // biggest gap in the window (decides "Order now", D32)
+  shortBy: number; // biggest gap in the window (decides "Act now", D32)
   shortByWithLate: number;
   plan: OrderPlan | null; // what a new order can and can't fix (D39)
   status: Status; // where it shows on the Monday screen

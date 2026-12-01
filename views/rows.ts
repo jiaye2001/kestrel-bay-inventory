@@ -54,10 +54,19 @@ export type HandledRow = {
   note: string;
 };
 
+// BlueTide types categories in mixed case ("SHRIMP", "shrimp"); show one spelling.
+// ZZ items are all "Misc" in BlueTide; call them what they are.
+export function categoryLabel(raw: string | null | undefined, code: string): string {
+  if (code.startsWith("ZZ-")) return "Old items";
+  const s = (raw ?? "").trim().toLowerCase();
+  return s ? s[0].toUpperCase() + s.slice(1) : "Other";
+}
+
 // One row per frozen item, for the All items tab (D43).
 export type AllItemRow = {
   code: string;
   name: string;
+  category: string; // cleaned: "Shrimp", "Salmon"..., ZZ items are "Old items"
   vendor: string;
   status: "order" | "late" | "stuck" | "ok" | "old" | "notSelling";
   onHand: number;
@@ -190,6 +199,7 @@ export function mondayData(results: ItemResult[]): MondayData {
     .map((r) => ({
       code: r.item.code,
       name: r.item.description,
+      category: categoryLabel(r.item.category, r.item.code),
       vendor: r.vendorLabel,
       // The same status as the tabs; items that are fine but not normal get their own words.
       status:
