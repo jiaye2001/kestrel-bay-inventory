@@ -29,7 +29,7 @@ export async function saveHandled(input: {
   if (dead && input.kind === "ordered")
     return {
       ok: false,
-      error: 'This item can\'t be ordered. Use "I know about it".',
+      error: 'This item can\'t be ordered. Use "No order needed".',
     };
   const note = (input.note ?? "").trim().slice(0, 300);
 

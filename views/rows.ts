@@ -264,7 +264,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       handled.push({
         code: r.item.code,
         name: itemName(r.item.description),
-        said: "I know about it",
+        said: "No order needed",
         until: addDays(r.handledNote.handledOn, HANDLED_DAYS),
         note: r.handledNote.note,
       });

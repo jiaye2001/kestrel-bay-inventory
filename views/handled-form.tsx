@@ -3,10 +3,12 @@
 // Two choices (decision D12):
 //   1. "I ordered it": quantity + order date. Counted as on the way,
 //      arriving order date + real lead time. A matching BlueTide PO replaces it later.
-//   2. "I know about it": no numbers change; the item moves to Handled for 7 days.
+//   2. "No order needed" (was "I know about it"): no numbers change; the item moves to Done for 7 days.
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
 import { saveHandled } from "@/app/actions";
+import { HANDLED_DAYS } from "@/model/config";
+import InfoTip from "./info-tip";
 
 const addDays = (iso: string, days: number) => {
   const d = new Date(iso + "T00:00:00Z");
@@ -25,6 +27,7 @@ const BIG_ORDER_WEEKS = 26;
 
 type Props = {
   code: string;
+  name: string; // shown as the title: the name means more to Dana than the code
   unit: string; // "cases" or "lb": each item in its own selling unit (D9)
   leadWeeks: number;
   vendor: string;
@@ -33,6 +36,7 @@ type Props = {
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
   canOrder: boolean; // false for old-system / discontinued items: only "I know about it"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
+  stuck: boolean; // Stuck with: the note is about discounting or dumping
 };
 
 export default function HandledForm(props: Props) {
@@ -68,6 +72,7 @@ function Dialog(props: Props & { onClose: () => void }) {
   const [qty, setQty] = useState("");
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
   const [confirmBig, setConfirmBig] = useState(false); // second click = "yes, that many"
@@ -119,65 +124,74 @@ function Dialog(props: Props & { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
       >
+        {/* Only what's needed: which one, how many, when. The rules sit in short lines
+            and an info tip (D58). */}
         <h2 id="handled-title" className="text-lg font-semibold text-navy-900">
-          {props.alreadyHandled
-            ? `Add to ${props.code}`
-            : `I've handled ${props.code}`}
+          {props.name}
         </h2>
-        <p className="mt-0.5 text-sm text-neutral-600">
-          Tell the app something BlueTide doesn&apos;t know yet.
-        </p>
 
-        <fieldset className="mt-4 space-y-2">
-          {props.canOrder && (
-            <Option
+        {props.canOrder && (
+          <div
+            className="mt-4 grid grid-cols-2 rounded-lg bg-neutral-100 p-1"
+            role="radiogroup"
+          >
+            <Choice
               checked={kind === "ordered"}
-              onChange={() => setKind("ordered")}
-              title="I ordered it"
-              hint="By phone or email, not in BlueTide yet."
+              onClick={() => setKind("ordered")}
+              label="I ordered it"
             />
-          )}
-          <Option
-            checked={kind === "know"}
-            onChange={() => setKind("know")}
-            title="I know about it, no order needed"
-            hint="Moves it to the 'already handled' list for 7 days. Numbers don't change. Use it for stock you've already dealt with, like expired cases thrown out that BlueTide still shows."
-          />
-        </fieldset>
+            <Choice
+              checked={kind === "know"}
+              onClick={() => setKind("know")}
+              label="No order needed"
+            />
+          </div>
+        )}
+
+        {kind === "know" && (
+          <p className="mt-3 text-sm text-neutral-600">
+            {props.stuck && "Discounting or dumping it? "}Hidden for{" "}
+            {HANDLED_DAYS} days. Numbers don&apos;t change.
+          </p>
+        )}
 
         {kind === "ordered" && props.phoneOrders.length > 0 && (
-          <p className="mt-4 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
-            You already recorded{" "}
+          <p className="mt-3 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
+            Already recorded:{" "}
             {props.phoneOrders
               .map(
                 (p) =>
                   `${p.qty.toLocaleString("en-US")} ${props.unit} on ${day(p.ordered)}`,
               )
               .join(" and ")}
-            . Only save if this is another, separate order.
+            . Save only if this is another order.
           </p>
         )}
 
         {kind === "ordered" && (
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="text-sm">
-              <span className="text-neutral-600">How many ({props.unit})</span>
+            <label className="relative text-sm">
+              <span className="sr-only">How many {props.unit}</span>
               <input
                 type="number"
                 min={1}
                 step={1}
                 inputMode="numeric"
+                placeholder="0"
                 value={qty}
                 onChange={(e) => {
                   setQty(e.target.value);
                   setError("");
                   setConfirmBig(false);
                 }}
-                className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                className="w-full rounded-md py-2 pl-3 pr-14 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500">
+                {props.unit}
+              </span>
             </label>
             <label className="text-sm">
-              <span className="text-neutral-600">Day you ordered</span>
+              <span className="sr-only">Day you ordered</span>
               <input
                 type="date"
                 max={props.today}
@@ -186,32 +200,45 @@ function Dialog(props: Props & { onClose: () => void }) {
                   setOrderDate(e.target.value);
                   setError("");
                 }}
-                className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
             </label>
             {arrival && (
-              <p className="col-span-2 rounded-md bg-navy-50 px-3 py-2 text-sm text-navy-900">
-                Counted as on the way, arriving around <b>{day(arrival)}</b>{" "}
-                (ordered + {props.leadWeeks} weeks for {props.vendor}). When the
-                PO shows up in BlueTide, it replaces this one automatically.
+              <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
+                Arrives around <b>{day(arrival)}</b>
+                <InfoTip
+                  text={`Ordered + ${props.leadWeeks} weeks for ${props.vendor}. Counted as on the way. When the PO shows up in BlueTide, it replaces this one automatically.`}
+                />
               </p>
             )}
           </div>
         )}
 
-        <label className="mt-4 block text-sm">
-          <span className="text-neutral-600">Note (optional)</span>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={
-              kind === "ordered"
-                ? `Called ${props.vendor.split(" (")[0]}, confirming by email`
-                : "Thrown out, waiting for the write-off in BlueTide"
-            }
-            className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
-          />
-        </label>
+        {noteOpen ? (
+          <label className="mt-4 block text-sm">
+            <span className="sr-only">Note</span>
+            <input
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={
+                kind === "ordered"
+                  ? `Called ${props.vendor.split(" (")[0]}, confirming by email`
+                  : props.stuck
+                    ? "Selling 300 cases at a discount this week"
+                    : "Thrown out, waiting for the write-off in BlueTide"
+              }
+              className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+            />
+          </label>
+        ) : (
+          <button
+            onClick={() => setNoteOpen(true)}
+            className="mt-4 text-sm text-navy-600 hover:underline"
+          >
+            + Add a note
+          </button>
+        )}
 
         {confirmBig && bigWeeks !== null && (
           <p className="mt-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
@@ -242,30 +269,25 @@ function Dialog(props: Props & { onClose: () => void }) {
   );
 }
 
-function Option(props: {
+// One half of the two-way switch at the top of the form.
+function Choice(props: {
   checked: boolean;
-  onChange: () => void;
-  title: string;
-  hint: string;
+  onClick: () => void;
+  label: string;
 }) {
   return (
-    <label
-      className={`flex cursor-pointer gap-3 rounded-lg p-3 ring-1 transition-colors duration-300 ${
+    <button
+      type="button"
+      role="radio"
+      aria-checked={props.checked}
+      onClick={props.onClick}
+      className={`rounded-md px-3 py-2 text-sm font-medium transition-colors duration-300 ${
         props.checked
-          ? "bg-navy-50 ring-navy-600"
-          : "ring-neutral-200 hover:bg-neutral-50"
+          ? "bg-white text-navy-900 shadow-sm ring-1 ring-navy-600"
+          : "text-neutral-600 hover:text-navy-900"
       }`}
     >
-      <input
-        type="radio"
-        checked={props.checked}
-        onChange={props.onChange}
-        className="mt-1 accent-navy-800"
-      />
-      <span>
-        <span className="block text-sm font-medium">{props.title}</span>
-        <span className="block text-sm text-neutral-600">{props.hint}</span>
-      </span>
-    </label>
+      {props.label}
+    </button>
   );
 }

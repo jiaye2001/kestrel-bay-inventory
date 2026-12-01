@@ -138,6 +138,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
         </div>
         <HandledForm
           code={r.item.code}
+          name={itemName(r.item.description)}
           unit={r.unit}
           leadWeeks={r.leadWeeks ?? 0}
           vendor={r.vendorLabel}
@@ -146,7 +147,9 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           phoneOrders={r.incoming
             .filter((i) => i.source === "phone")
             .map((i) => ({ qty: i.qty, ordered: i.ordered }))}
-          canOrder={!r.dead && r.leadWeeks !== null}
+          // Stuck with: the job is to sell it off, so there is nothing to order (D58).
+          canOrder={!r.dead && r.leadWeeks !== null && r.status !== "stuck"}
+          stuck={r.status === "stuck"}
           alreadyHandled={r.handled}
         />
       </div>
