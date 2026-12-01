@@ -29,6 +29,7 @@ type Props = {
   code: string;
   name: string; // shown as the title: the name means more to Dana than the code
   unit: string; // "cases" or "lb": each item in its own selling unit (D9)
+  lbPerCase: number | null; // from the pack size; lets Dana type the other unit (D62)
   leadWeeks: number;
   vendor: string;
   today: string;
@@ -77,7 +78,17 @@ function Dialog(props: Props & { onClose: () => void }) {
   const [saving, startSaving] = useTransition();
   const [confirmBig, setConfirmBig] = useState(false); // second click = "yes, that many"
 
-  const qtyNum = Number(qty);
+  // Dana can type cases or pounds; the app converts to the item's own unit with the
+  // pack size and rounds to a whole unit, the same math as the item page (D30, D62).
+  const [entryUnit, setEntryUnit] = useState(props.unit);
+  const otherUnit = props.unit === "cases" ? "lb" : "cases";
+  const entered = Number(qty);
+  const converted = entryUnit !== props.unit && props.lbPerCase !== null;
+  const qtyNum = !converted
+    ? entered
+    : props.unit === "cases"
+      ? Math.round(entered / props.lbPerCase!)
+      : Math.round(entered * props.lbPerCase!);
   const arrival = orderDate ? addDays(orderDate, props.leadWeeks * 7) : "";
   const weeksOfSales =
     props.weekly > 0 && qtyNum > 0 ? Math.round(qtyNum / props.weekly) : null;
@@ -89,9 +100,13 @@ function Dialog(props: Props & { onClose: () => void }) {
   function save() {
     // Check here for a quick answer; the server checks again (app/actions.ts).
     if (kind === "ordered") {
-      if (!qty || !Number.isInteger(qtyNum) || qtyNum <= 0)
+      if (!qty || !Number.isInteger(entered) || entered <= 0)
         return setError(
-          `Enter how many ${props.unit} you ordered, as a whole number.`,
+          `Enter how many ${entryUnit} you ordered, as a whole number.`,
+        );
+      if (qtyNum <= 0)
+        return setError(
+          `That's less than one ${props.unit === "cases" ? "case" : "lb"}.`,
         );
       if (!orderDate) return setError("Enter the day you ordered.");
       if (orderDate > props.today)
@@ -104,7 +119,15 @@ function Dialog(props: Props & { onClose: () => void }) {
         kind,
         qty: qtyNum,
         orderDate,
-        note,
+        // Keep what Dana actually typed, so the conversion can be checked later.
+        note: converted
+          ? [
+              note,
+              `Entered as ${entered.toLocaleString("en-US")} ${entryUnit}.`,
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : note,
       });
       if (result.ok) props.onClose();
       else setError(result.error);
@@ -170,26 +193,46 @@ function Dialog(props: Props & { onClose: () => void }) {
 
         {kind === "ordered" && (
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="relative text-sm">
-              <span className="sr-only">How many {props.unit}</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                placeholder="0"
-                value={qty}
-                onChange={(e) => {
-                  setQty(e.target.value);
-                  setError("");
-                  setConfirmBig(false);
-                }}
-                className="w-full rounded-md py-2 pl-3 pr-14 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
-              />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500">
-                {props.unit}
-              </span>
-            </label>
+            <div className="flex gap-2">
+              <label className="relative min-w-0 flex-1 text-sm">
+                <span className="sr-only">How many {entryUnit}</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={qty}
+                  onChange={(e) => {
+                    setQty(e.target.value);
+                    setError("");
+                    setConfirmBig(false);
+                  }}
+                  className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                />
+              </label>
+              {props.lbPerCase !== null ? (
+                <label className="text-sm">
+                  <span className="sr-only">Unit</span>
+                  <select
+                    value={entryUnit}
+                    onChange={(e) => {
+                      setEntryUnit(e.target.value);
+                      setError("");
+                      setConfirmBig(false);
+                    }}
+                    className="h-full rounded-md bg-white px-2 text-base text-neutral-700 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                  >
+                    <option value={props.unit}>{props.unit}</option>
+                    <option value={otherUnit}>{otherUnit}</option>
+                  </select>
+                </label>
+              ) : (
+                <span className="self-center text-base text-neutral-500">
+                  {props.unit}
+                </span>
+              )}
+            </div>
             <label className="text-sm">
               <span className="sr-only">Day you ordered</span>
               <input
@@ -203,6 +246,17 @@ function Dialog(props: Props & { onClose: () => void }) {
                 className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
             </label>
+            {converted && entered > 0 && (
+              <p className="col-span-2 text-sm text-neutral-600">
+                ={" "}
+                <b className="text-navy-900">
+                  {qtyNum.toLocaleString("en-US")} {props.unit}
+                </b>{" "}
+                ({entered.toLocaleString("en-US")} {entryUnit}{" "}
+                {props.unit === "cases" ? "÷" : "×"} {props.lbPerCase} lb a
+                case, rounded)
+              </p>
+            )}
             {arrival && (
               <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
                 Arrives around <b>{day(arrival)}</b>
@@ -225,7 +279,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                 kind === "ordered"
                   ? `Called ${props.vendor.split(" (")[0]}, confirming by email`
                   : props.stuck
-                    ? "Selling 300 cases at a discount this week"
+                    ? "Sold 60 of 100 at a discount, dumping the rest"
                     : "Thrown out, waiting for the write-off in BlueTide"
               }
               className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"

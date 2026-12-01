@@ -3,8 +3,10 @@
 import { addDays, type ItemResult } from "@/model/calc";
 import {
   HANDLED_DAYS,
+  HARBOR,
   HIDE_GAP_UNDER_DAYS,
   LOCATION_NAMES,
+  TODAY,
 } from "@/model/config";
 import { itemName } from "./item-name";
 
@@ -22,6 +24,8 @@ export type OrderNowRow = {
   coveredBy: { ref: string; qty: number; lands: string } | null; // an order already coming ends the gap
   extraWeeks: number;
   unit: string;
+  action: string; // the one sentence every screen shows for this item (D70)
+  actionSub?: string;
 };
 
 export type LateRow = {
@@ -35,6 +39,9 @@ export type LateRow = {
   po: string;
   poQty: number;
   poDue: string | null; // BlueTide's date
+  estimate: string; // order date + real lead time: what decides it's late
+  action: string; // the one sentence every screen shows (D70)
+  actionSub?: string;
 };
 
 export type StuckRow = {
@@ -51,7 +58,11 @@ export type StuckRow = {
   firstExpiry: string;
   where: string;
   atHarbor: boolean;
+  harborQty: number; // stuck stock sitting at Harbor, paying storage (D69)
   note?: string;
+  action: string; // "~625 cases ($37,739) won't sell in time": the same everywhere (D70)
+  dateOn: string; // the date on the tile: first batch that expires unsold, or that expired
+  dateLabel: "loss from" | "expired" | "first expiry";
 };
 
 export type HandledRow = {
@@ -81,8 +92,9 @@ export type AllItemRow = {
   vendor: string;
   status: "order" | "late" | "stuck" | "ok" | "old" | "notSelling";
   onHand: number;
+  expired: number; // expired cases still on the books, shown next to on hand
   unit: string;
-  weeksOfStock: number | null; // null = not selling
+  outlook: string; // "Runs out Dec 23" / "Lasts past Feb 21": the same dates as the Monday screen (D70)
   handled: string | null;
 };
 
@@ -149,6 +161,112 @@ export function gap(r: ItemResult): {
   };
 }
 
+const n = (x: number) => Math.round(x).toLocaleString("en-US");
+const usd = (x: number) => "$" + n(x);
+
+// The one sentence for an item that runs short or depends on a late order. The overview,
+// the tables and the item page all use it, so an item never says two different things (D70).
+export function actionFor(r: ItemResult): {
+  action: string;
+  actionSub?: string;
+} {
+  const p = r.plan;
+  const missed = p?.missedBefore ?? 0;
+  const order = p?.orderAtLeast ?? 0;
+  const showGap =
+    missed > 0 && missed >= (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS;
+  const { coveredBy } = gap(r);
+  if (r.status === "late") {
+    const late = r.incoming
+      .filter((i) => i.late)
+      .sort((a, b) => b.qty - a.qty)[0];
+    const vendor = r.vendorLabel.replace(/\s*\(.*\)$/, "");
+    return {
+      action: `Call ${vendor} about the late order`,
+      actionSub: late ? `${late.ref}, ${n(late.qty)} ${r.unit}` : undefined,
+    };
+  }
+  if (order > 0)
+    return {
+      action: `Order ${n(order)} ${r.unit}`,
+      actionSub: showGap ? `find ~${n(missed)} elsewhere` : undefined,
+    };
+  if (missed > 0)
+    return {
+      action: `Find ~${n(missed)} ${r.unit} elsewhere`,
+      actionSub: coveredBy
+        ? `then ${coveredBy.ref} lands ${shortDate(coveredBy.lands)}`
+        : undefined,
+    };
+  return { action: "Nothing to order" };
+}
+
+// The one sentence for a stuck item, with the money in it, so the number explains itself (D70).
+export function stuckActionFor(r: ItemResult): string {
+  const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
+  const expiredValue = r.stuck.expired.reduce((t, l) => t + l.value, 0);
+  const atHarbor = r.stock.sellable
+    .filter((l) => l.location === HARBOR)
+    .reduce((t, l) => t + l.qty, 0);
+  if (r.expiresUnsold.qty > 0) {
+    const what = `~${n(r.expiresUnsold.qty)} ${r.unit} (~${usd(r.expiresUnsold.value)})`;
+    // Stock that already expired is part of the same problem, so it goes in the same sentence.
+    const plus =
+      expired > 0
+        ? `, and ${n(expired)} (${usd(expiredValue)}) already expired`
+        : "";
+    return r.demand.stopped && r.demand.lastSale
+      ? `No sales since ${month(r.demand.lastSale)}: ${what} will expire${plus}`
+      : `${what} won't sell in time${plus}`;
+  }
+  if (expired > 0)
+    return `${n(expired)} ${r.unit} (${usd(expiredValue)}) already expired`;
+  return `${n(atHarbor)} ${r.unit} at Harbor, more than needed`;
+}
+
+// The date on a stuck item's tile: when the first batch that won't sell expires, or when
+// the stock already expired.
+function stuckDate(r: ItemResult): {
+  dateOn: string;
+  dateLabel: "loss from" | "expired" | "first expiry";
+} {
+  const unsold = new Set(
+    r.expiresUnsold.lots.map((l) => `${l.location}|${l.lotNo}`),
+  );
+  const unsoldDates = r.stock.sellable
+    .filter((l) => unsold.has(`${l.location}|${l.lotNo}`) && l.expiryDate)
+    .map((l) => l.expiryDate!)
+    .sort();
+  if (unsoldDates.length)
+    // Not the first lot to expire (it may sell in time): the first one that won't.
+    return { dateOn: unsoldDates[0], dateLabel: "loss from" };
+  const expiredDates = r.stuck.expired
+    .map((l) => l.expiryDate)
+    .filter((d): d is string => !!d)
+    .sort();
+  if (expiredDates.length)
+    return {
+      dateOn: expiredDates[expiredDates.length - 1],
+      dateLabel: "expired",
+    };
+  const any = r.stock.sellable
+    .map((l) => l.expiryDate)
+    .filter((d): d is string => !!d)
+    .sort();
+  return { dateOn: any[0] ?? TODAY, dateLabel: "first expiry" };
+}
+
+// "Runs out Dec 23" / "Lasts past Feb 21" / "Not selling": the same dates as the Monday screen,
+// not a separate weeks-of-stock average that could disagree with them (D70).
+function outlookFor(r: ItemResult): string {
+  if (r.dead) return "Old item";
+  if (r.demand.stopped) return "Not selling";
+  if (r.runsOut) return `Runs out ${shortDate(r.runsOut)}`;
+  if (r.lostWeeks.length)
+    return `Lasts past ${shortDate(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
+  return "—";
+}
+
 // "You ordered 300 on Nov 16" / "Handled until Nov 23" / null
 export function handledTag(r: ItemResult): string | null {
   const parts = r.incoming
@@ -197,6 +315,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS,
       extraWeeks: r.extraWeeks ?? 0,
       unit: r.unit,
+      ...actionFor(r),
       handled: handledTag(r),
     }))
     .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21
@@ -217,6 +336,8 @@ export function mondayData(results: ItemResult[]): MondayData {
         po: late.ref,
         poQty: Math.round(late.qty),
         poDue: late.blueTideDue,
+        estimate: late.estimate,
+        ...actionFor(r),
         handled: handledTag(r),
       };
     });
@@ -251,8 +372,15 @@ export function mondayData(results: ItemResult[]): MondayData {
         unit: r.unit,
         firstExpiry: expiries[0] ?? "9999-12-31",
         where: where(shown),
-        atHarbor: shown.some((l) => l.location === "HCS"),
+        atHarbor: shown.some((l) => l.location === HARBOR),
+        harborQty: Math.round(
+          shown
+            .filter((l) => l.location === HARBOR)
+            .reduce((t, l) => t + l.qty, 0),
+        ),
         note: stuckNote(r),
+        action: stuckActionFor(r),
+        ...stuckDate(r),
         handled: handledTag(r),
       };
     })
@@ -295,9 +423,9 @@ export function mondayData(results: ItemResult[]): MondayData {
               ? ("notSelling" as const)
               : ("ok" as const),
       onHand: Math.round(r.onHand),
+      expired: Math.round(r.stock.expired.reduce((t, l) => t + l.qty, 0)),
       unit: r.unit,
-      weeksOfStock:
-        r.demand.weekly > 0 ? Math.round(r.onHand / r.demand.weekly) : null,
+      outlook: outlookFor(r),
       handled: handledTag(r),
     }))
     .sort((a, b) => a.code.localeCompare(b.code));

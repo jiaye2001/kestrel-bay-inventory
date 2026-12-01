@@ -119,3 +119,13 @@ export async function vendorContact(
   if (!rows.length || (!rows[0].phone && !rows[0].email)) return null;
   return { phone: rows[0].phone, email: rows[0].email };
 }
+
+// All vendors' phone and email, for the Vendors panel on the Monday screen (D61).
+export async function vendorContacts(): Promise<
+  Record<string, { phone: string | null; email: string | null }>
+> {
+  const rows = await sql`select code, phone, email from vendors`;
+  return Object.fromEntries(
+    rows.map((r) => [r.code, { phone: r.phone, email: r.email }]),
+  );
+}

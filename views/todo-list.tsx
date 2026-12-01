@@ -1,17 +1,21 @@
 // The Monday overview as a to-do list (D55): a tile on the left (run-out date, or money that
 // will expire), the item, and one thing to do. The why is one click away, on the item page.
 // Words that would repeat on every row ("runs out", "Discount or dump") sit once in the
-// column captions instead (D57).
+// card title instead (D57, D59).
 import Link from "next/link";
+import { useState } from "react";
 
 export type TodoItem = {
   code: string;
   name: string;
+  tileTop?: string; // small line above, e.g. "Thu"
   tile: string; // "Nov 26" / "$37.7k"
+  tileBottom?: string; // small line below, e.g. "2026" or "will expire"
   tone: "red" | "orange";
   action: string; // what to do, or (Stuck with) why
   sub?: string; // a second, smaller part
   late?: boolean;
+  harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
 };
 
 const TILE = {
@@ -19,19 +23,30 @@ const TILE = {
   orange: "bg-orange-50 text-orange-900",
 };
 
-const GRID = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3";
+const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
 
 export function TodoRow({ t }: { t: TodoItem }) {
   return (
     <li>
       <Link
         href={`/item/${encodeURIComponent(t.code)}`}
-        className={`${GRID} -mx-2 items-center rounded-md px-2 py-2.5 transition-colors hover:bg-navy-50`}
+        className={`${GRID} items-center px-5 py-3 transition-colors hover:bg-navy-50`}
       >
+        {/* Like a calendar page: weekday, date, year; or the money and what it means (D64). */}
         <span
-          className={`rounded-lg py-2 text-center text-lg font-semibold tabular-nums ${TILE[t.tone]}`}
+          className={`rounded-lg py-1.5 text-center leading-tight ${TILE[t.tone]}`}
         >
-          {t.tile}
+          {t.tileTop && (
+            <span className="block text-xs font-medium uppercase tracking-wide">
+              {t.tileTop}
+            </span>
+          )}
+          <span className="block text-base font-semibold tabular-nums">
+            {t.tile}
+          </span>
+          {t.tileBottom && (
+            <span className="block text-xs">{t.tileBottom}</span>
+          )}
         </span>
         <span className="min-w-0">
           <span className="block text-sm text-neutral-600">
@@ -41,8 +56,13 @@ export function TodoRow({ t }: { t: TodoItem }) {
                 late order
               </span>
             )}
+            {t.harbor && (
+              <span className="ml-2 whitespace-nowrap rounded bg-navy-50 px-1.5 py-0.5 text-xs text-navy-800 ring-1 ring-navy-100">
+                {t.harbor}
+              </span>
+            )}
           </span>
-          <span className="block text-lg font-semibold text-navy-900">
+          <span className="block text-base font-semibold text-navy-900">
             {t.action}
             {t.sub && (
               <span className="font-normal text-neutral-600"> · {t.sub}</span>
@@ -54,65 +74,58 @@ export function TodoRow({ t }: { t: TodoItem }) {
   );
 }
 
+// One card: a title bar with a thin line under it, the rows, and links at the bottom (D59).
 export function TodoSection(props: {
   title: string;
-  dot: string;
   right: string;
-  columns: [string, string]; // captions over the tile and the action
   empty: string;
   items: TodoItem[];
   footer?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-lg bg-white px-4 py-3 ring-1 ring-neutral-200">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <span className={`h-3 w-3 rounded-full ${props.dot}`} />
-          {props.title}
-        </h2>
-        <span className="text-base text-neutral-600">{props.right}</span>
+    <section className="flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-neutral-100 px-5 py-3">
+        <h2 className="text-lg font-semibold text-navy-900">{props.title}</h2>
+        <span className="text-sm text-neutral-500">{props.right}</span>
       </div>
       {props.items.length === 0 ? (
-        <p className="py-2 text-base text-neutral-600">{props.empty}</p>
+        <p className="px-5 py-4 text-base text-neutral-600">{props.empty}</p>
       ) : (
-        <>
-          <p
-            className={`${GRID} mt-2 text-xs font-medium uppercase tracking-wide text-neutral-500`}
-          >
-            <span className="text-center">{props.columns[0]}</span>
-            <span>{props.columns[1]}</span>
-          </p>
-          <ul className="divide-y divide-neutral-100">
-            {props.items.map((t) => (
-              <TodoRow key={t.code} t={t} />
-            ))}
-          </ul>
-        </>
+        <ul className="divide-y divide-neutral-100">
+          {props.items.map((t) => (
+            <TodoRow key={t.code} t={t} />
+          ))}
+        </ul>
       )}
       {props.footer && (
-        <div className="border-t border-neutral-100 pt-2">{props.footer}</div>
+        <div className="mt-auto border-t border-neutral-100 px-5 py-3">
+          {props.footer}
+        </div>
       )}
     </section>
   );
 }
 
 // What Dana already told the app: greyed and crossed out, like a checked-off to-do (D55).
+// Shows three; the rest open in place, so the column doesn't grow without end (D63).
 export function DoneSection({
   items,
 }: {
   items: { code: string; name: string; said: string; note: string }[];
 }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, 3);
   return (
-    <section className="rounded-lg bg-white px-4 py-3 ring-1 ring-neutral-200">
+    <section className="rounded-xl border border-neutral-200 bg-white px-5 py-3 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-neutral-600">✓ Done</h2>
-        {items.length === 0 && (
-          <span className="text-base text-neutral-500">Nothing yet</span>
-        )}
+        <h2 className="text-base font-semibold text-neutral-600">✓ Done</h2>
+        <span className="text-sm text-neutral-500">
+          {items.length === 0 ? "Nothing yet" : `${items.length}`}
+        </span>
       </div>
       {items.length > 0 && (
         <ul className="divide-y divide-neutral-100">
-          {items.map((d) => (
+          {shown.map((d) => (
             <li key={d.code + d.said}>
               <Link
                 href={`/item/${encodeURIComponent(d.code)}`}
@@ -133,6 +146,64 @@ export function DoneSection({
           ))}
         </ul>
       )}
+      {items.length > 3 && (
+        <button
+          onClick={() => setAll(!all)}
+          className="mt-1 text-sm text-navy-600 hover:underline"
+        >
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export type Vendor = {
+  code: string;
+  name: string;
+  region: string;
+  leadWeeks: number;
+  phone: string | null;
+  email: string | null;
+};
+
+// Who to call: the five vendors, their real lead time, and tap-to-call / tap-to-email (D61).
+export function VendorsPanel({ vendors }: { vendors: Vendor[] }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+      <h2 className="border-b border-neutral-100 px-5 py-3 text-lg font-semibold text-navy-900">
+        Vendors
+      </h2>
+      <ul className="divide-y divide-neutral-100">
+        {vendors.map((v) => (
+          <li key={v.code} className="px-5 py-2.5">
+            <p className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold text-navy-900">{v.name}</span>
+              <span className="whitespace-nowrap text-sm text-neutral-500">
+                {v.region} · {v.leadWeeks} wk
+              </span>
+            </p>
+            <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm">
+              {v.phone && (
+                <a
+                  href={`tel:${v.phone.replace(/\s/g, "")}`}
+                  className="text-navy-600 hover:underline"
+                >
+                  {v.phone}
+                </a>
+              )}
+              {v.email && (
+                <a
+                  href={`mailto:${v.email}`}
+                  className="truncate text-navy-600 hover:underline"
+                >
+                  {v.email}
+                </a>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
