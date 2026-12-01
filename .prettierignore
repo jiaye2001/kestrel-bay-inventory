@@ -1,0 +1,7 @@
+# Not ours to reformat, or generated
+kestrel-bay/
+.next/
+node_modules/
+docs/
+package-lock.json
+*.md
