@@ -1,4 +1,4 @@
-// Every number the rules depend on lives here (decisions D9, D10, D13, D14, D17).
+// Every number the rules depend on lives here (decisions D9, D13, D14, D17, D38).
 // Change a rule by changing one line, not by re-importing data.
 
 // "Today" for all date logic. Never the system clock (D13).
@@ -30,7 +30,8 @@ export const HARBOR = "HCS";
 export const ACTIVE_STATUSES = ["Active", "active", "A", ""];
 export const DEAD_CODE_PREFIX = "ZZ-";
 
-// Demand (D10): the higher of the last N weeks and the same weeks last year.
+// Demand (D38): each week ahead expects the higher of the last N weeks' average
+// and that same week last year.
 export const RECENT_WEEKS = 8;
 
 // Nobody buys frozen with less than this many months left (D17).
@@ -40,7 +41,7 @@ export const SIX_MONTH_LINE_MONTHS = 6;
 // coverage window (lead + extra) by more than this.
 export const HARBOR_EXTRA_WEEKS = 4;
 
-// "I know about it" hides an item for this many days (D12).
+// "I know about it" moves an item to the "Already handled" block for this many days (D34).
 export const HANDLED_DAYS = 7;
 
 // A BlueTide PO placed this many days after a phone order replaces it (D12 auto-match).
