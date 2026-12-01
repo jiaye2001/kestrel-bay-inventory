@@ -6,7 +6,7 @@
 // card title instead (D57, D59).
 import Link from "next/link";
 import { useState } from "react";
-import { telHref } from "./format";
+import ContactLinks from "./contact-links";
 
 export type TodoItem = {
   code: string;
@@ -19,7 +19,6 @@ export type TodoItem = {
   sub?: string; // a second, smaller part
   late?: boolean;
   harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
-  amount?: string; // money at stake, right-aligned so rows compare at a glance (D76)
 };
 
 const TILE = {
@@ -27,7 +26,7 @@ const TILE = {
   orange: "bg-orange-50 text-orange-900",
 };
 
-const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)_auto] gap-3";
+const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
 
 function TodoRow({ t }: { t: TodoItem }) {
   return (
@@ -72,9 +71,6 @@ function TodoRow({ t }: { t: TodoItem }) {
               <span className="font-normal text-neutral-600"> · {t.sub}</span>
             )}
           </span>
-        </span>
-        <span className="whitespace-nowrap text-right text-base font-semibold tabular-nums text-orange-900">
-          {t.amount}
         </span>
       </Link>
     </li>
@@ -190,23 +186,8 @@ export function VendorsPanel({ vendors }: { vendors: Vendor[] }) {
                 {v.region} · {v.leadWeeks} wk
               </span>
             </p>
-            <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm">
-              {v.phone && (
-                <a
-                  href={telHref(v.phone)}
-                  className="text-navy-600 hover:underline"
-                >
-                  {v.phone}
-                </a>
-              )}
-              {v.email && (
-                <a
-                  href={`mailto:${v.email}`}
-                  className="truncate text-navy-600 hover:underline"
-                >
-                  {v.email}
-                </a>
-              )}
+            <p className="text-sm">
+              <ContactLinks phone={v.phone} email={v.email} stacked />
             </p>
           </li>
         ))}

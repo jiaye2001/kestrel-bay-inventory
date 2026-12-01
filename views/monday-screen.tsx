@@ -12,7 +12,7 @@ import {
   TODAY,
   VENDORS,
 } from "@/model/config";
-import { day, dayYear, longDay, money, num } from "./format";
+import { day, dayYear, longDay, num } from "./format";
 import type {
   AllItemRow,
   HandledRow,
@@ -56,7 +56,7 @@ const makeInfo = (sixMonthLine: string) => ({
   runsOutWithout: "When stock runs out if this late order doesn't show up.",
   wasDue: WAS_DUE_TIP,
   value:
-    "What will expire before it sells at our usual pace (oldest cases first), and what we paid for it: money lost unless we discount.",
+    "Cases that will expire before they sell at our week-by-week forecast, oldest cases first. Discount them or dump them.",
   underSix: `Less than ${SIX_MONTH_LINE_MONTHS} months left before it expires (before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}). Customers won't buy it at full price.`,
   ourEstimate:
     "The order date plus how long this vendor really takes. This is the date that makes it late, and it still isn't here.",
@@ -102,14 +102,8 @@ export default function MondayScreen(props: {
   // Numbers count what's still to do; handled rows show under Done (D34, D55).
   const todo = <T extends { handled: string | null }>(rows: T[]) =>
     rows.filter((r) => !r.handled);
-  // Overview: the money shown on the right, biggest first (D53, D76; the full table keeps its sort options).
-  const stuckTodo = [...todo(props.stuck)].sort(
-    (a, b) => b.short.amount - a.short.amount || b.value - a.value,
-  );
-  const expiringValue = stuckTodo.reduce(
-    (sum, r) => sum + r.expiresUnsold.value,
-    0,
-  );
+  // Overview: soonest loss first, like Runs out soon; stock that already expired after (D77).
+  const stuckTodo = [...todo(props.stuck)].sort(bySoonestLoss);
   const runsOutTodo = [...todo(props.runsOut)].sort((a, b) =>
     (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"),
   );
@@ -170,8 +164,8 @@ export default function MondayScreen(props: {
                 tone="text-red-800"
               />
               <KeyNumber
-                label="Will expire unsold"
-                value={`~${money(expiringValue)}`}
+                label="Stuck with"
+                value={`${stuckTodo.length} ${stuckTodo.length === 1 ? "item" : "items"}`}
                 tone="text-orange-800"
               />
               <KeyNumber
@@ -214,7 +208,7 @@ export default function MondayScreen(props: {
               />
               <TodoSection
                 title="Stuck with · discount or dump"
-                right="most money first"
+                right="soonest loss first"
                 empty="Nothing stuck right now."
                 items={stuckShown.map(stuckTodoItem)}
                 footer={
@@ -433,8 +427,7 @@ function stuckTodoItem(r: StuckRow): TodoItem {
     tileBottom: d.tileBottom,
     tone: "orange",
     harbor: r.harborQty > 0 ? `${num(r.harborQty)} at Harbor` : undefined,
-    action: r.short.reason,
-    amount: money(r.short.amount),
+    action: r.short,
   };
 }
 
@@ -923,21 +916,26 @@ function Qty({ n, unit, color }: { n: number; unit: string; color: string }) {
   );
 }
 
+// Stock about to be lost comes first, by the day the loss starts; stock that already
+// expired follows (D77).
+function bySoonestLoss(a: StuckRow, b: StuckRow) {
+  const rank = (r: StuckRow) =>
+    r.dateLabel === "loss from" ? 0 : r.dateLabel === "expired" ? 1 : 2;
+  return rank(a) - rank(b) || a.dateOn.localeCompare(b.dateOn);
+}
+
 function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
   const [group, setGroup] = useState<"none" | "vendor" | "harbor">("none");
-  // Same order as the overview box by default: most money expiring first (D53).
-  const [sort, setSort] = useState<"expiring" | "money" | "urgent" | "expiry">(
-    "expiring",
-  );
+  // Same order as the overview by default: soonest loss first (D77).
+  const [sort, setSort] = useState<"soonest" | "cases" | "urgent">("soonest");
+  const atRisk = (r: StuckRow) => r.expiresUnsold.qty + r.expired;
 
   const sorted = [...rows].sort((a, b) =>
-    sort === "expiring"
-      ? b.expiresUnsold.value - a.expiresUnsold.value || b.value - a.value
-      : sort === "money"
-        ? b.value - a.value
-        : sort === "urgent"
-          ? urgency(a) - urgency(b) || b.value - a.value
-          : a.dateOn.localeCompare(b.dateOn),
+    sort === "soonest"
+      ? bySoonestLoss(a, b)
+      : sort === "cases"
+        ? atRisk(b) - atRisk(a)
+        : urgency(a) - urgency(b) || bySoonestLoss(a, b),
   );
   const toGroups = (list: StuckRow[]): TableGroup[] =>
     groupRows(list, (r) =>
@@ -999,10 +997,9 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           value={sort}
           onChange={setSort}
           options={[
-            { value: "expiring", label: "Most $ expiring" },
-            { value: "money", label: "Most $ stuck" },
+            { value: "soonest", label: "Soonest loss" },
+            { value: "cases", label: "Most cases" },
             { value: "urgent", label: "Most urgent" },
-            { value: "expiry", label: "Expires first" },
           ]}
         />
         <DownloadButton
@@ -1011,8 +1008,8 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             "Item",
             "Name",
             "Vendor",
-            "Value ($)",
-            "Expires unsold ($)",
+            "Will expire (cases)",
+
             `Under ${SIX_MONTH_LINE_MONTHS} months`,
             `Soon under ${SIX_MONTH_LINE_MONTHS} months`,
             "Expired",
@@ -1025,8 +1022,8 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             r.code,
             r.name,
             r.vendor,
-            r.value,
-            r.expiresUnsold.value,
+            r.expiresUnsold.qty,
+
             r.underSix,
             r.soonUnderSix,
             r.expired,

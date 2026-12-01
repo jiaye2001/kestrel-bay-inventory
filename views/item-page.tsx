@@ -21,7 +21,8 @@ import {
   SIX_MONTH_LINE_MONTHS,
   TODAY,
 } from "@/model/config";
-import { day, dayYear, longDay, money, num, telHref } from "./format";
+import ContactLinks from "./contact-links";
+import { day, dayYear, longDay, money, num } from "./format";
 import { itemName } from "./item-name";
 import { WAS_DUE_TIP } from "./tips";
 
@@ -111,21 +112,8 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
               {r.vendorLabel}
               {r.leadWeeks !== null && ` · takes ${weeks(r.leadWeeks)}`}
             </span>
-            {contact?.phone && (
-              <a
-                href={telHref(contact.phone)}
-                className="text-navy-600 hover:underline"
-              >
-                {contact.phone}
-              </a>
-            )}
-            {contact?.email && (
-              <a
-                href={`mailto:${contact.email}`}
-                className="text-navy-600 hover:underline"
-              >
-                {contact.email}
-              </a>
+            {contact && (
+              <ContactLinks phone={contact.phone} email={contact.email} />
             )}
           </p>
         </div>

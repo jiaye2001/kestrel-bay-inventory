@@ -2,7 +2,7 @@
 // only picking, sorting and wording.
 import { type ItemResult, addDays, gapFor, locationName } from "@/model/calc";
 import { DEAD_CODE_PREFIX, HANDLED_DAYS, HARBOR, TODAY } from "@/model/config";
-import { day, money, month, num } from "./format";
+import { day, month, num } from "./format";
 import { itemName } from "./item-name";
 
 export type RunsOutRow = {
@@ -53,7 +53,7 @@ export type StuckRow = {
   harborQty: number; // stuck stock sitting at Harbor, paying storage (D69)
   note?: string;
   action: string; // "~577 cases (~$34,842) won't sell in time": tables and item page (D70)
-  short: { reason: string; amount: number }; // the Monday list: reason and money apart (D76)
+  short: string; // the Monday list's shorter sentence (D76)
   dateOn: string; // the date on the tile: first batch that expires unsold, or that expired
   dateLabel: "loss from" | "expired" | "first expiry";
 };
@@ -151,51 +151,36 @@ export function actionFor(r: ItemResult): {
   return { action: "Nothing to order" };
 }
 
-// The one sentence for a stuck item, with the money in it, so the number explains itself (D70).
+// The one sentence for a stuck item, in cases, the way Dana counts (D70, D77). What each
+// batch cost is on the item page, straight from BlueTide.
 export function stuckActionFor(r: ItemResult): string {
   const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
-  const expiredValue = r.stuck.expired.reduce((t, l) => t + l.value, 0);
   const atHarbor = r.stock.sellable
     .filter((l) => l.location === HARBOR)
     .reduce((t, l) => t + l.qty, 0);
   if (r.expiresUnsold.qty > 0) {
-    const what = `~${num(r.expiresUnsold.qty)} ${r.unit} (~${money(r.expiresUnsold.value)})`;
+    const what = `~${num(r.expiresUnsold.qty)} ${r.unit}`;
     // Stock that already expired is part of the same problem, so it goes in the same sentence.
-    const plus =
-      expired > 0
-        ? `, and ${num(expired)} (${money(expiredValue)}) already expired`
-        : "";
+    const plus = expired > 0 ? `, and ${num(expired)} already expired` : "";
     return r.demand.stopped && r.demand.lastSale
       ? `No sales since ${month(r.demand.lastSale)}: ${what} will expire${plus}`
       : `${what} won't sell in time${plus}`;
   }
-  if (expired > 0)
-    return `${num(expired)} ${r.unit} (${money(expiredValue)}) already expired`;
+  if (expired > 0) return `${num(expired)} ${r.unit} already expired`;
   return `${num(atHarbor)} ${r.unit} at Harbor, more than needed`;
 }
 
-// The Monday list keeps a stuck row short: the reason in words, the money on its own (D76).
-// The full sentence (stuckActionFor) is on the table and the item page.
-export function stuckShortFor(r: ItemResult): {
-  reason: string;
-  amount: number;
-} {
+// The Monday list keeps a stuck row short; the full sentence is on the table and item page (D76).
+export function stuckShortFor(r: ItemResult): string {
   const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
-  const expiredValue = r.stuck.expired.reduce((t, l) => t + l.value, 0);
-  if (r.expiresUnsold.qty > 0) {
-    const reason = r.demand.stopped
+  if (r.expiresUnsold.qty > 0)
+    return r.demand.stopped
       ? `Not selling · ~${num(r.expiresUnsold.qty)} ${r.unit} will expire`
       : expired > 0
         ? `~${num(r.expiresUnsold.qty)} won't sell · ${num(expired)} already expired`
         : `~${num(r.expiresUnsold.qty)} ${r.unit} won't sell in time`;
-    return { reason, amount: r.expiresUnsold.value + expiredValue };
-  }
-  if (expired > 0)
-    return {
-      reason: `${num(expired)} ${r.unit} already expired`,
-      amount: expiredValue,
-    };
-  return { reason: "More than needed at Harbor", amount: r.stuckValue };
+  if (expired > 0) return `${num(expired)} ${r.unit} already expired`;
+  return "More than needed at Harbor";
 }
 
 // The date on a stuck item's tile: when the first batch that won't sell expires, or when
