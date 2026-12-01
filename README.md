@@ -46,6 +46,7 @@ Fresh product, Marco's requests (pricing, routes, emails), login, automatic impo
 3. Round suggested orders to containers and vendor minimums.
 4. Line up Lent and Easter by date, since they move each year.
 5. Show Harbor cost in dollars once we know the pallet rate.
+6. Then Marco's turn: a quick "do we have it, and what does it cost" lookup. The price list needs cleaning first (overlapping dates, fuel surcharge mixed in).
 
 ## How I used AI
 
