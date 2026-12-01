@@ -35,7 +35,9 @@ const INFO = {
     "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
 };
 
-export default function ItemPage({ r, items }: { r: ItemResult; items: SearchItem[] }) {
+type Contact = { phone: string | null; email: string | null } | null;
+
+export default function ItemPage({ r, items, contact }: { r: ItemResult; items: SearchItem[]; contact: Contact }) {
   return (
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
@@ -56,13 +58,13 @@ export default function ItemPage({ r, items }: { r: ItemResult; items: SearchIte
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-4">
-        <Detail r={r} />
+        <Detail r={r} contact={contact} />
       </main>
     </div>
   );
 }
 
-function Detail({ r }: { r: ItemResult }) {
+function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
   const status = STATUS[r.status];
   const late = r.incoming.filter((i) => i.late);
   const canOrder = !r.dead && r.leadWeeks !== null && !r.demand.stopped;
@@ -79,6 +81,20 @@ function Detail({ r }: { r: ItemResult }) {
             {r.vendorLabel}
             {r.leadWeeks !== null && ` · lead time ${weeks(r.leadWeeks)} + ${weeks(r.extraWeeks)} extra`}
           </p>
+          {contact && (
+            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-600">
+              {contact.phone && (
+                <a href={`tel:${contact.phone.replace(/\s/g, "")}`} className="text-navy-600 hover:underline">
+                  Call {contact.phone}
+                </a>
+              )}
+              {contact.email && (
+                <a href={`mailto:${contact.email}`} className="text-navy-600 hover:underline">
+                  Email {contact.email}
+                </a>
+              )}
+            </p>
+          )}
         </div>
         <HandledForm
           code={r.item.code}

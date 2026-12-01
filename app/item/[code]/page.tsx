@@ -3,7 +3,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import ItemPage from "@/views/item-page";
-import { loadData } from "@/model/db";
+import { loadData, vendorContact } from "@/model/db";
 import { calcItem, isFrozen } from "@/model/calc";
 import { TODAY } from "@/model/config";
 
@@ -15,5 +15,6 @@ export default async function ItemController({ params }: { params: Promise<{ cod
   if (!item) notFound();
 
   const items = data.items.filter(isFrozen).map((i) => ({ code: i.code, name: i.description }));
-  return <ItemPage r={calcItem(item, data, TODAY)} items={items} />;
+  const contact = await vendorContact(item.vendorCode);
+  return <ItemPage r={calcItem(item, data, TODAY)} items={items} contact={contact} />;
 }

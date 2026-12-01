@@ -5,7 +5,7 @@
 // Only fixes formats (decision D8): trims + uppercases item codes and merges the
 // duplicates, turns "01/04/2026" into a real date, empty strings into null.
 // It keeps every row (QA-HOLD, cancelled POs, samples, transfers...). The rules
-// that leave those out live in lib/calc.ts, so they can change without a re-import.
+// that leave those out live in model/calc.ts, so they can change without a re-import.
 //
 // Safe to run again: it empties the six data tables first. It never touches
 // `handled`, which holds what Dana typed into the app.
@@ -102,8 +102,15 @@ async function main() {
   console.log("Importing:");
   await insert(
     "vendors",
-    ["code", "name", "country", "bluetide_lead_time"],
-    readCsv("vendors.csv").map((r) => [code(r.vendor_code), r.vendor_name.trim(), text(r.country), r.lead_time_days.trim()]),
+    ["code", "name", "country", "bluetide_lead_time", "phone", "email"],
+    readCsv("vendors.csv").map((r) => [
+      code(r.vendor_code),
+      r.vendor_name.trim(),
+      text(r.country),
+      r.lead_time_days.trim(),
+      text(r.phone),
+      text(r.contact_email),
+    ]),
   );
 
   // Merge duplicate item codes. Keep the row whose code was already clean

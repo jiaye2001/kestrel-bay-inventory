@@ -3,7 +3,7 @@
 -- The six data tables stay close to the BlueTide exports. On import we only fix
 -- formats: item codes are trimmed and uppercased (duplicates merge), dates become
 -- real dates. Business rules (what's sellable, real lead times, what counts as a
--- sale) live in lib/calc.ts and lib/config.ts, not here.
+-- sale) live in model/calc.ts and model/config.ts, not here.
 --
 -- raw_item_code keeps the code exactly as it came out of BlueTide, so we can show
 -- where a merged code came from.
@@ -12,8 +12,14 @@ create table if not exists vendors (
   code text primary key,
   name text not null,
   country text,
-  bluetide_lead_time text -- as exported (e.g. "56", "", "2-3 wks"); NOT used for planning
+  bluetide_lead_time text, -- as exported (e.g. "56", "", "2-3 wks"); NOT used for planning
+  phone text,
+  email text
 );
+
+-- Added after the first import; keeps an existing database in step.
+alter table vendors add column if not exists phone text;
+alter table vendors add column if not exists email text;
 
 create table if not exists items (
   code text primary key,
