@@ -1,5 +1,77 @@
 # Kestrel Bay Inventory
 
-A small inventory app for Dana (VP Purchasing, Kestrel Bay Seafood): one Monday-morning screen that shows what will run out before a new order could arrive, and what she's stuck with.
+**Live app:** https://kestrel-bay-inventory.vercel.app
 
-Work in progress. The full README (what was built and why, assumptions, out of scope, next steps, and how AI tools were used) is coming.
+A Monday-morning screen for Dana, VP Purchasing at Kestrel Bay Seafood. It answers the two questions from the kickoff call: **what will run out before a new order could get here**, and **what are we stuck with**. Any number can be clicked into to see where it came from.
+
+![Monday overview](docs/overview.png)
+
+## What I built and why
+
+The kickoff call's playback was the spec: one screen, real lead times, open POs counted, only sellable stock and real demand, a way to see why, and a way to tell the app what it doesn't know. Dana goes back to Excel if something doesn't make sense in a minute, so every screen leads with a conclusion and keeps the math one click away.
+
+- **Act now:** items that run short before a new order could arrive. Each row says what to do: *Order at least 98 cases*, or *No order lands in time: find a bridge*. For example, 16/20 shrimp runs out around Dec 23, its next PO lands Jan 25, and anything ordered today lands Feb 8.
+- **Late shipment:** items that are only OK if an overdue PO arrives, which Dana asked to see.
+- **Stuck with:** stock with under six months left (or that will be before it sells), expired stock, and too much stock at Harbor. The red line is what will expire unsold, e.g. ~$37,739 of the 6 oz salmon.
+- **Your notes** and **All items:** what Dana told the app, and every frozen item by category.
+- **Item page:** three key numbers, two plain sentences, *Show the math*, and every lot, sale, booked order and PO behind them.
+- **"I've handled this":** records a phone order (counted as on the way until the real PO shows up in BlueTide and replaces it) or an "I know about it" note.
+
+![Item page](docs/item-page.png)
+
+## Key assumptions
+
+**From Dana:** lead times are Vietnam 12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Returns, transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock.
+
+**My own calls:**
+
+- Today is **Nov 16, 2026**, set once in `model/config.ts`.
+- Each week ahead expects the higher of the last-8-weeks average and that same week last year, so holiday peaks aren't averaged away. Weeks with booked orders plan for whichever is bigger.
+- A PO arrives at its order date + real lead time. BlueTide's expected date is only shown for comparison.
+- "Act now" means stock goes below zero at any point before a new order could arrive, plus the extra weeks.
+- Each item stays in its own unit (cases, or pounds for catch weight), rounded to whole units before the math so the sums add up.
+- Six-month line: expiry before May 16, 2027. Stock sells oldest-expiry first.
+
+## Out of scope
+
+Fresh product, Marco's requests (pricing, routes, emails), login, automatic imports, Harbor storage cost (no pallet rate in the data), container or minimum-order rounding, and writing back to BlueTide, which stays the source of truth.
+
+## What I'd do next
+
+1. Load BlueTide's nightly export automatically instead of a one-time CSV load.
+2. Add login through what Kestrel Bay already uses (Microsoft or Google).
+3. Round suggested orders to containers and vendor minimums.
+4. Line up Lent and Easter by date, since they move each year.
+5. Show Harbor cost in dollars once we know the pallet rate.
+
+## How I used AI
+
+I worked as the product owner and used Claude Code as my engineer and analyst. First I used it to understand the whole picture: what the kickoff call was really asking for, what was messy in the exports, and the options for each decision with their trade-offs. The product and design decisions were mine: what counts as stock and as demand, how the Monday screen and item page work, and what Dana sees and in what words. Claude wrote most of the code to put those decisions into practice. To check the work, I kept a log of every decision and why I made it, ran the tests, had a second AI agent recalculate the key numbers from the raw CSVs, and walked through the app on a laptop and a phone the way Dana would. When something didn't add up, I asked why, and we fixed it.
+
+## How it works
+
+Next.js 16 (React, TypeScript), PostgreSQL on Neon, Tailwind CSS and Vitest, deployed on Vercel. The folders follow MVC:
+
+```
+app/      Controllers: load data, run the math, hand it to a view (Next.js needs this folder name)
+views/    The screens
+model/    config.ts (every rule number), calc.ts (all the math), db.ts (all the SQL)
+db/       schema.sql
+scripts/  import.mts (loads the CSVs once), report.mts (prints the Monday numbers)
+```
+
+All the math runs on the server. The database keeps every row from the exports and only fixes formats; the rules live in code, so changing one is a config change, not a re-import. Writes go through Server Actions to one table, `handled`.
+
+## Run it locally
+
+Needs Node 22 and a Postgres database (a free Neon project works).
+
+```bash
+npm install
+cp .env.example .env.local     # paste your connection string into DATABASE_URL
+npm run import                 # creates the tables and loads kestrel-bay/data/*.csv
+npm run dev                    # http://localhost:3000
+npm test                       # 22 calculation tests
+```
+
+To change a rule (lead time, extra weeks, today's date), edit `model/config.ts`. Nammu's source materials are in `kestrel-bay/` unchanged.
