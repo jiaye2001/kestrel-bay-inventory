@@ -22,9 +22,9 @@ type Props = {
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
-  canOrder: boolean; // false for old-system, discontinued and Stuck with items: only "No order needed"
+  canOrder: boolean; // false for old-system, discontinued and Stock to clear items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
-  stuck: boolean; // Stuck with: the note is about discounting or dumping
+  stuck: boolean; // Stock to clear: the note is about discounting or dumping
 };
 
 export default function HandledForm(props: Props) {

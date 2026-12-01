@@ -1,5 +1,5 @@
 "use client";
-// Dana's Monday screen: three key numbers, the two to-do lists (Runs out soon, Stuck with),
+// Dana's Monday screen: the two to-do lists with their counts (Runs out soon, Stock to clear),
 // a side column (find, vendors, done), and full tables one click away.
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -33,7 +33,7 @@ import {
 type TableView = "order" | "late" | "stuck" | "all";
 
 // How many stuck items the overview card lists; the rest are one click away (D63).
-const STUCK_ON_CARD = 6;
+const STUCK_ON_CARD = 10; // all of them today (7); a long list says "Showing 10 of N" (D93)
 
 // One-sentence rules shown behind the ⓘ next to column headers. Numbers come from
 // model/config.ts, so changing a rule there also changes what the screen says.
@@ -46,6 +46,16 @@ const extraByWeeks = [...new Set(regions.map((v) => v.extraWeeks))]
     (w) =>
       `${w} ${w === 1 ? "week" : "weeks"} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`,
   );
+// Tips for the All items table (D85).
+const ON_ORDER_TIP =
+  "Orders on the way and counted, with the day the next one lands (order date plus real lead time). Late orders aren't counted.";
+const ON_HAND_TIP =
+  "Stock we can sell, in New Bedford, Providence and Harbor. +N expired is extra and not counted.";
+const OUTLOOK_TIP =
+  "Runs out: the day stock runs out. OK through: we looked ahead as far as a new order takes to arrive, so the date differs by vendor. Stock to clear: how much won't sell before it expires. ~ means an estimate from the sales forecast.";
+const STATUS_TIP =
+  "Runs out soon: runs short before a new order can land. Late order: OK only if an overdue order arrives. Stock to clear: won't sell before it expires, already expired, or too long at Harbor.";
+
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
 const makeInfo = (sixMonthLine: string) => ({
   arrives: `Today plus how long this vendor really takes: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
@@ -119,14 +129,15 @@ export default function MondayScreen(props: {
   const done = props.handled.map((r) => ({
     code: r.code,
     name: r.name,
-    said: r.until ? `${r.said}, until ${day(r.until)}` : r.said,
+    // Short enough for one line in the side column: "No order · until Nov 23" (D83).
+    said: r.until ? `No order · until ${day(r.until)}` : r.said,
     note: r.note,
   }));
 
   const titles: Record<TableView, { label: string }> = {
     order: { label: "Runs out soon" },
     late: { label: "Late order" },
-    stuck: { label: "Stuck with" },
+    stuck: { label: "Stock to clear" },
     all: { label: "All items" },
   };
 
@@ -134,15 +145,22 @@ export default function MondayScreen(props: {
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
-          <h1 className="flex items-center gap-3 text-xl font-semibold">
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-600 text-sm font-bold tracking-wide"
+          <h1 className="text-xl font-semibold">
+            <button
+              onClick={() => setView("overview")}
+              className="flex items-center gap-3 text-left"
             >
-              KB
-            </span>
-            Kestrel Bay
-            <span className="font-normal text-navy-100">· Monday ordering</span>
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-600 text-sm font-bold tracking-wide"
+              >
+                KB
+              </span>
+              Kestrel Bay
+              <span className="font-normal text-navy-100">
+                · Monday ordering
+              </span>
+            </button>
           </h1>
           <p className="text-sm leading-snug text-navy-100 sm:text-right">
             <span className="block font-medium text-white">
@@ -156,56 +174,37 @@ export default function MondayScreen(props: {
       <main className="mx-auto max-w-[1440px] px-4 sm:px-6 pb-3 pt-6">
         {view === "overview" ? (
           <div key="overview" className="fade-in">
-            {/* Laptop: Dana's two questions on the left (a number each, then the list), the side
+            {/* Laptop: Dana's two questions on the left (one list each), the side
                 column on the right. Smaller screens: everything stacks (D56, D59, D81). */}
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
               <div>
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                  <KeyNumber
-                    label="To order or find today"
-                    value={`${runOutSoon.length} ${runOutSoon.length === 1 ? "item" : "items"}`}
-                    tone="text-red-800"
-                  />
-                  <KeyNumber
-                    label="Stuck with"
-                    value={`${stuckTodo.length} ${stuckTodo.length === 1 ? "item" : "items"}`}
-                    tone="text-orange-800"
-                  />
-                </div>
-                {/* A to-do list: the date first, then one thing to do (D55). */}
-                <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+                {/* A to-do list: the date first, then one thing to do (D55). The count sits
+                    on the list's own title, so it can't read as a different thing (D93). */}
+                <div className="grid items-start gap-4 lg:grid-cols-2">
                   <TodoSection
                     title="Runs out soon"
+                    count={runOutSoon.length}
                     empty="Nothing will run out before a new order could get here."
                     items={runOutSoon}
                     footer={
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         <SeeAll
                           onClick={() => setView("order")}
-                          label={seeLabel(
-                            runsOutTodo.length,
-                            "to order",
-                            "See the order table →",
-                          )}
+                          label="See the order table →"
                         />
                         {props.lateOrder.length > 0 && (
                           <SeeAll
                             onClick={() => setView("late")}
-                            label={seeLabel(
-                              lateTodo.length,
-                              lateTodo.length === 1
-                                ? "late order"
-                                : "late orders",
-                              "See the late order table →",
-                            )}
+                            label="See the late order table →"
                           />
                         )}
                       </div>
                     }
                   />
                   <TodoSection
-                    title="Stuck with"
-                    empty="Nothing stuck right now."
+                    title="Stock to clear"
+                    count={stuckTodo.length}
+                    empty="Nothing to clear right now."
                     items={stuckShown.map((r, i) => ({
                       ...stuckTodoItem(r),
                       groupStart:
@@ -217,7 +216,7 @@ export default function MondayScreen(props: {
                     footer={
                       <SeeAll
                         onClick={() => setView("stuck")}
-                        label={`${stuckRest > 0 ? `+${stuckRest} more · ` : ""}${seeLabel(stuckTodo.length, "stuck", "See the table →", "See all")}`}
+                        label={`${stuckRest > 0 ? `Showing ${stuckShown.length} of ${stuckTodo.length} · ` : ""}See the full table →`}
                       />
                     }
                   />
@@ -241,16 +240,30 @@ export default function MondayScreen(props: {
             key={view}
             className="fade-in rounded-xl border border-neutral-200 bg-white p-5 shadow-sm"
           >
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => setView("overview")}
-                className="rounded-md px-3 py-1.5 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
+            {/* A breadcrumb: where you are and the way back, on the title line (D87). */}
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+              <h2
+                aria-label={`Monday screen, ${titles[view].label}`}
+                className="flex flex-wrap items-baseline gap-x-2 text-xl"
               >
-                ← Back to Monday screen
-              </button>
-              <h2 className="flex items-center gap-2 text-xl font-semibold">
-                {titles[view].label}
+                <button
+                  onClick={() => setView("overview")}
+                  className="py-2 text-navy-600 underline-offset-4 hover:underline sm:py-0"
+                >
+                  Monday screen
+                </button>
+                <span aria-hidden="true" className="text-neutral-400">
+                  ›
+                </span>
+                <span aria-current="page" className="font-semibold">
+                  {titles[view].label}
+                </span>
               </h2>
+              {view === "all" && (
+                <AllItemsDownload
+                  rows={filterItems(props.allItems, allFilter, allCategory)}
+                />
+              )}
             </div>
             {view === "order" && (
               <RunsOutTable rows={props.runsOut} INFO={INFO} />
@@ -335,34 +348,6 @@ function FindItem(props: {
   );
 }
 
-// One of the three numbers at the top of the Monday screen (D59).
-function KeyNumber({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: string;
-}) {
-  return (
-    <div className="rounded-xl border border-neutral-200 bg-white px-3 py-2 shadow-sm sm:px-5 sm:py-3">
-      <p className="text-xs text-neutral-600 sm:text-sm">{label}</p>
-      <p
-        className={`mt-0.5 text-lg font-semibold sm:text-2xl tabular-nums ${tone}`}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
-// "See 4 to order →": the number counts only what's still to do; handled rows are under
-// Done in the table (D75).
-function seeLabel(n: number, what: string, none: string, verb = "See") {
-  return n > 0 ? `${verb} ${n} ${what} →` : none;
-}
-
 function SeeAll({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     // A quiet link, not a button: it isn't the main thing to do on this screen (D57).
@@ -418,7 +403,7 @@ function dateTile(iso: string | null) {
   };
 }
 
-// Stuck with uses a date tile too, like Runs out soon: when the first batch that won't sell
+// Stock to clear uses a date tile too, like Runs out soon: when the first batch that won't sell
 // expires (or expired). The money is in the sentence, next to the cases (D70).
 function stuckTodoItem(r: StuckRow): TodoItem {
   const d = dateTile(r.dateOn);
@@ -463,7 +448,7 @@ function SelectBox<T extends string>(props: {
       <select
         value={props.value}
         onChange={(e) => props.onChange(e.target.value as T)}
-        className="rounded-md bg-white px-2 py-1 text-navy-800 ring-1 ring-neutral-300 transition-colors hover:ring-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
+        className="rounded-md bg-white px-2 py-2 text-base text-navy-800 sm:py-1 sm:text-sm ring-1 ring-neutral-300 transition-colors hover:ring-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
       >
         {props.options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -567,31 +552,6 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
             { value: "vendor", label: "By vendor" },
           ]}
         />
-        <DownloadButton
-          file={`kestrel-bay-runs-out-soon-${TODAY}.csv`}
-          header={[
-            "Item",
-            "Name",
-            "Vendor",
-            "Runs out",
-            "Short before a new order can land",
-            "Arrives if ordered today",
-            "Order at least",
-            "Unit",
-            "Handled",
-          ]}
-          rows={sorted.map((r) => [
-            r.code,
-            r.name,
-            r.vendor,
-            r.runsOut,
-            r.missedBefore,
-            r.earliestArrival,
-            r.orderAtLeast,
-            r.unit,
-            r.handled,
-          ])}
-        />
       </TableIntro>
       <SplitTable
         rows={sorted}
@@ -623,7 +583,7 @@ const STATUS_TAG: Record<
     style: "bg-yellow-50 text-yellow-900 ring-yellow-300",
   },
   stuck: {
-    label: "Stuck with",
+    label: "Stock to clear",
     style: "bg-orange-50 text-orange-800 ring-orange-200",
   },
   // OK stays quiet: color only where something needs attention (D57).
@@ -648,6 +608,7 @@ type FinderProps = {
 
 // category: null = nothing picked yet, ALL = the "All" button, otherwise one category.
 const ALL = "__all__";
+const OLD = "Old items";
 
 function filterItems(
   rows: AllItemRow[],
@@ -665,26 +626,94 @@ function filterItems(
   );
 }
 
+// "Needs action first": runs out (or late) soonest, then stuck, then what Dana already
+// handled, then the rest; by name inside (D86, D88).
+const ACTION_RANK: Record<AllItemRow["status"], number> = {
+  order: 0,
+  late: 0,
+  stuck: 1,
+  notSelling: 2,
+  ok: 3,
+  old: 4,
+};
+const HANDLED_RANK = 1.5; // after the to-dos, before Not selling and OK, as under Done on the Monday screen
+const rank = (r: AllItemRow) =>
+  r.handled && ACTION_RANK[r.status] <= 1
+    ? HANDLED_RANK
+    : ACTION_RANK[r.status];
+function byAction(a: AllItemRow, b: AllItemRow) {
+  return (
+    rank(a) - rank(b) ||
+    (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999") ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+function itemRow(r: AllItemRow): TableRow {
+  return {
+    key: r.code,
+    cells: [
+      <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
+      <StatusTag key="s" status={r.status} />,
+      <span key="o">
+        {num(r.onHand)} {r.unit}
+        {r.expired > 0 && (
+          <span className="block text-sm text-neutral-500">
+            +{num(r.expired)} expired
+          </span>
+        )}
+      </span>,
+      r.onOrder,
+      // Old items sit under their own heading, and Status already says "Not selling":
+      // don't repeat them here. Problems stand out, OK fades back (D89).
+      (r.category === OLD && r.status !== "stuck") ||
+      r.status === "notSelling" ? (
+        "—"
+      ) : r.status === "ok" ? (
+        <span key="l" className="text-neutral-600">
+          {r.outlook}
+        </span>
+      ) : r.status === "stuck" ? (
+        r.outlook
+      ) : (
+        <span key="l" className="font-semibold">
+          {r.outlook}
+        </span>
+      ),
+      r.category === OLD ? "—" : r.region,
+    ],
+  };
+}
+
 // Category buttons plus a find box. Click instead of type: easier than thinking of a word (D45).
 function ItemFinder(props: FinderProps) {
+  const [sort, setSort] = useState<"name" | "action">("action");
   const counts = new Map<string, number>();
   for (const r of props.rows)
     counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
   // Biggest categories first, "Old items" last.
   const cats = [...counts.entries()].sort((a, b) =>
-    a[0] === "Old items"
+    a[0] === OLD
       ? 1
-      : b[0] === "Old items"
+      : b[0] === OLD
         ? -1
         : b[1] - a[1] || a[0].localeCompare(b[0]),
   );
-  const shown = filterItems(props.rows, props.filter, props.category);
+  const filtered = filterItems(props.rows, props.filter, props.category);
+  const shown = sort === "action" ? [...filtered].sort(byAction) : filtered;
+  // Old items stay in the list, under their own small heading at the bottom (D87).
+  const current = shown.filter((r) => r.category !== OLD);
+  const old = shown.filter((r) => r.category === OLD);
   const active = props.filter.trim() !== "" || props.category !== null;
+  const narrowed =
+    props.filter.trim() !== "" ||
+    (props.category !== null && props.category !== ALL);
 
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="min-w-0 flex-1">
+        {/* Phone: the box gets its own line, Sort goes under it. */}
+        <label className="min-w-0 flex-1 basis-full sm:basis-0">
           <span className="sr-only">Find any item</span>
           <input
             value={props.filter}
@@ -693,6 +722,15 @@ function ItemFinder(props: FinderProps) {
             className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
           />
         </label>
+        <SelectBox
+          label="Sort"
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: "action", label: "Needs action first" },
+            { value: "name", label: "A–Z" },
+          ]}
+        />
         {active && (
           <button
             onClick={() => {
@@ -718,7 +756,7 @@ function ItemFinder(props: FinderProps) {
                 key={c}
                 onClick={() => props.setCategory(on ? null : c)}
                 aria-pressed={on}
-                className={`rounded-full px-3 py-0.5 text-sm ring-1 transition-colors duration-300 ${
+                className={`rounded-full px-3 py-1.5 text-sm ring-1 sm:py-0.5 transition-colors duration-300 ${
                   on
                     ? "bg-navy-800 text-white ring-navy-800"
                     : "bg-white text-navy-800 ring-neutral-300 hover:bg-navy-50"
@@ -740,40 +778,21 @@ function ItemFinder(props: FinderProps) {
           <Table
             head={[
               { label: "Item" },
-              { label: "Status" },
-              { label: "On hand" },
-              { label: "Outlook" },
-              { label: "Vendor" },
+              { label: "Status", info: STATUS_TIP },
+              { label: "On hand", info: ON_HAND_TIP },
+              { label: "On order", info: ON_ORDER_TIP },
+              { label: "Outlook", info: OUTLOOK_TIP },
+              { label: "From", underNameOnPhone: true },
             ]}
             groups={[
               {
-                title: active
-                  ? `${shown.length} of ${props.rows.length} items`
+                title: narrowed
+                  ? `${shown.length} ${shown.length === 1 ? "item" : "items"}`
                   : null,
-                rows: shown.map((r) => ({
-                  key: r.code,
-                  cells: [
-                    <ItemLink
-                      key="i"
-                      code={r.code}
-                      name={r.name}
-                      handled={r.handled}
-                    />,
-                    <StatusTag key="s" status={r.status} />,
-                    <span key="o">
-                      {num(r.onHand)} {r.unit}
-                      {r.expired > 0 && (
-                        <span className="block text-sm text-neutral-500">
-                          +{num(r.expired)} expired
-                        </span>
-                      )}
-                    </span>,
-                    r.outlook,
-                    r.vendor,
-                  ],
-                })),
+                rows: current.map(itemRow),
               },
-            ]}
+              { title: OLD, rows: old.map(itemRow) },
+            ].filter((g) => g.rows.length > 0)}
           />
         </div>
       )}
@@ -791,77 +810,51 @@ function StatusTag({ status }: { status: AllItemRow["status"] }) {
   );
 }
 
-// The full All items table: same finder, every row, and Download for Excel (D43, D45).
+// The full All items table: the finder and every row. No intro line: the title, the
+// search box and the buttons say it (D86).
 function AllItemsTable(props: FinderProps) {
-  const shown = filterItems(props.rows, props.filter, props.category);
+  return <ItemFinder {...props} />;
+}
+
+// Download for Excel on the All items title row: what the table shows right now.
+function AllItemsDownload({ rows: shown }: { rows: AllItemRow[] }) {
   return (
-    <>
-      <TableIntro text="Every frozen item, whether it needs attention or not. Pick a category or type to narrow the list.">
-        <DownloadButton
-          file={`kestrel-bay-all-items-${TODAY}.csv`}
-          header={[
-            "Item",
-            "Name",
-            "Category",
-            "Status",
-            "On hand",
-            "Unit",
-            "Expired",
-            "Outlook",
-            "Vendor",
-            "Handled",
-          ]}
-          rows={shown.map((r) => [
-            r.code,
-            r.name,
-            r.category,
-            STATUS_TAG[r.status].label,
-            r.onHand,
-            r.unit,
-            r.expired,
-            r.outlook,
-            r.vendor,
-            r.handled,
-          ])}
-        />
-      </TableIntro>
-      <ItemFinder {...props} />
-    </>
+    <DownloadButton
+      file={`kestrel-bay-all-items-${TODAY}.csv`}
+      header={[
+        "Item",
+        "Name",
+        "Category",
+        "Status",
+        "On hand",
+        "Unit",
+        "Expired",
+        "On order",
+        "Outlook",
+        "Vendor",
+        "Handled",
+      ]}
+      rows={shown.map((r) => [
+        r.code,
+        r.name,
+        r.category,
+        STATUS_TAG[r.status].label,
+        r.onHand,
+        r.unit,
+        r.expired,
+        r.onOrder,
+        r.outlook,
+        r.vendor,
+        r.handled,
+      ])}
+    />
   );
 }
 
 function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
   return (
     <>
-      <TableIntro text="Only OK if an overdue order arrives. Arrival date unknown.">
-        <DownloadButton
-          file={`kestrel-bay-late-order-${TODAY}.csv`}
-          header={[
-            "Item",
-            "Name",
-            "Vendor",
-            "Left",
-            "Runs out without it",
-            "Covered only by",
-            "Late order qty",
-            "BlueTide date",
-            "Unit",
-            "Handled",
-          ]}
-          rows={rows.map((r) => [
-            r.code,
-            r.name,
-            r.vendor,
-            r.onHand,
-            r.runsOut,
-            r.po,
-            r.poQty,
-            r.poDue,
-            r.unit,
-            r.handled,
-          ])}
-        />
-      </TableIntro>
+      <TableIntro text="Only OK if an overdue order arrives. Arrival date unknown." />
       <SplitTable
         rows={rows}
         empty="Nothing depends on a late order."
@@ -1002,42 +995,11 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             { value: "urgent", label: "Most urgent" },
           ]}
         />
-        <DownloadButton
-          file={`kestrel-bay-stuck-with-${TODAY}.csv`}
-          header={[
-            "Item",
-            "Name",
-            "Vendor",
-            "Will expire (cases)",
-
-            `Under ${SIX_MONTH_LINE_MONTHS} months`,
-            `Soon under ${SIX_MONTH_LINE_MONTHS} months`,
-            "Expired",
-            "Unit",
-            "Where",
-            "Note",
-            "Handled",
-          ]}
-          rows={sorted.map((r) => [
-            r.code,
-            r.name,
-            r.vendor,
-            r.expiresUnsold.qty,
-
-            r.underSix,
-            r.soonUnderSix,
-            r.expired,
-            r.unit,
-            r.where,
-            r.note,
-            r.handled,
-          ])}
-        />
       </TableIntro>
       <SplitTable
         rows={sorted}
         toGroups={toGroups}
-        empty="Nothing stuck right now."
+        empty="Nothing to clear right now."
         head={[
           { label: "Item" },
           { label: "What's wrong", info: INFO.value },
@@ -1085,7 +1047,15 @@ function SplitTable<T extends { handled: string | null }>(props: {
   );
 }
 
-type Head = { label: string; info?: string };
+type Head = {
+  label: string;
+  info?: string;
+  underNameOnPhone?: boolean; // phone card: a small gray line under the name, no label (D86)
+};
+
+// A cell with nothing to say: blank on laptop, left out of phone cards (D86).
+const isEmpty = (c: React.ReactNode) =>
+  c === null || c === undefined || c === "—";
 type TableRow = { key: string; cells: React.ReactNode[] };
 type TableGroup = { title: string | null; rows: TableRow[] };
 
@@ -1140,7 +1110,11 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                     key={i}
                     className={`px-2 py-2 align-top ${i === 0 ? "pl-3" : ""}`}
                   >
-                    {c}
+                    {c === "—" ? (
+                      <span className="text-neutral-400">—</span>
+                    ) : (
+                      c
+                    )}
                   </td>
                 ))}
               </tr>
@@ -1163,24 +1137,37 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                   key={r.key}
                   className="rounded-md bg-neutral-50 px-3 py-2 text-sm"
                 >
-                  <div className="mb-1">{r.cells[0]}</div>
+                  <div className="mb-1">
+                    {r.cells[0]}
+                    {r.cells.map((c, i) =>
+                      head[i].underNameOnPhone && !isEmpty(c) ? (
+                        <div key={i} className="text-sm text-neutral-600">
+                          {c}
+                        </div>
+                      ) : null,
+                    )}
+                  </div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-                    {r.cells.slice(1).map((c, i) => (
-                      <div key={i}>
-                        <dt className="text-sm text-neutral-600">
-                          <span className="inline-flex items-center gap-1">
-                            {head[i + 1].label}
-                            {head[i + 1].info && (
-                              <InfoTip
-                                text={head[i + 1].info!}
-                                alignRight={i % 2 === 1}
-                              />
-                            )}
-                          </span>
-                        </dt>
-                        <dd>{c}</dd>
-                      </div>
-                    ))}
+                    {r.cells
+                      .map((c, i) => ({ c, h: head[i] }))
+                      .slice(1)
+                      .filter(({ c, h }) => !h.underNameOnPhone && !isEmpty(c))
+                      .map(({ c, h }, i) => (
+                        <div key={h.label}>
+                          <dt className="text-sm text-neutral-600">
+                            <span className="inline-flex items-center gap-1">
+                              {h.label}
+                              {h.info && (
+                                <InfoTip
+                                  text={h.info}
+                                  alignRight={i % 2 === 1}
+                                />
+                              )}
+                            </span>
+                          </dt>
+                          <dd>{c}</dd>
+                        </div>
+                      ))}
                   </dl>
                 </div>
               ))}

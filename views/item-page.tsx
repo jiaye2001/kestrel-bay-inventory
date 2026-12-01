@@ -39,7 +39,7 @@ const STATUS = {
     style: "bg-yellow-50 text-yellow-900 ring-yellow-300",
   },
   stuck: {
-    label: "Stuck with",
+    label: "Stock to clear",
     style: "bg-orange-50 text-orange-800 ring-orange-200",
   },
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
@@ -60,17 +60,19 @@ export default function ItemPage({
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          {/* The same header as the Monday screen; the logo goes home (D89). */}
           <Link
             href="/"
-            className="flex items-center gap-3 text-base text-navy-100 hover:text-white"
+            className="flex items-center gap-3 text-xl font-semibold text-white"
           >
             <span
               aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-600 text-sm font-bold tracking-wide text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-600 text-sm font-bold tracking-wide"
             >
               KB
             </span>
-            ← Back to Monday screen
+            Kestrel Bay
+            <span className="font-normal text-navy-100">· Monday ordering</span>
           </Link>
           <span className="text-sm font-medium text-white">
             {longDay(TODAY)}
@@ -91,6 +93,31 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
   // Conclusion first, then the evidence, then the details folded away (D52).
   return (
     <>
+      {/* A breadcrumb like the table pages. Every item lives under All items, wherever
+          you came from, so it never changes (D89). The item name right below is the last step (D90). */}
+      <nav aria-label="Breadcrumb" className="mb-3 text-base">
+        <ol className="flex flex-wrap items-baseline gap-x-2">
+          <li>
+            <Link
+              href="/"
+              className="inline-block py-2 text-navy-600 hover:underline sm:py-0"
+            >
+              Monday screen
+            </Link>
+          </li>
+          <li aria-hidden="true" className="text-neutral-400">
+            ›
+          </li>
+          <li>
+            <Link
+              href="/?view=all"
+              className="inline-block py-2 text-navy-600 hover:underline sm:py-0"
+            >
+              All items
+            </Link>
+          </li>
+        </ol>
+      </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-3xl">
           <p className="flex flex-wrap items-center gap-2 text-base text-neutral-600">
@@ -130,7 +157,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           phoneOrders={r.incoming
             .filter((i) => i.source === "phone")
             .map((i) => ({ qty: i.qty, ordered: i.ordered }))}
-          // Stuck with: the job is to sell it off, so there is nothing to order (D58).
+          // Stock to clear: the job is to sell it off, so there is nothing to order (D58).
           canOrder={!r.dead && r.leadWeeks !== null && r.status !== "stuck"}
           stuck={r.status === "stuck"}
           alreadyHandled={r.handled}

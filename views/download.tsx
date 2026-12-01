@@ -1,6 +1,7 @@
 "use client";
 // "Download for Excel": saves what a table shows as a CSV file that Excel opens directly.
-// Dana lives in Excel; this lets her keep a copy, forward it to Walt, or print it.
+// Only on All items (D92): the app does the math; this is for sharing a copy (forward to
+// Walt, print, check the numbers), not for working in Excel again.
 
 type Cell = string | number | null | undefined;
 

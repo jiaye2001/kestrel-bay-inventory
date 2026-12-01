@@ -15,7 +15,7 @@ export type TodoItem = {
   tile: string; // "Nov 26"
   tileBottom?: string; // small line below, e.g. "2026"
   tone: "red" | "orange" | "gray";
-  action: string; // what to do, or (Stuck with) why
+  action: string; // what to do, or (Stock to clear) why
   sub?: string; // a second, smaller part
   late?: boolean;
   harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
@@ -82,6 +82,7 @@ function TodoRow({ t }: { t: TodoItem }) {
 // One card: a title bar with a thin line under it, the rows, and links at the bottom (D59).
 export function TodoSection(props: {
   title: string;
+  count?: number; // drawn next to the title: the number and its list are one thing (D93)
   empty: string;
   items: TodoItem[];
   footer?: React.ReactNode;
@@ -89,7 +90,17 @@ export function TodoSection(props: {
   return (
     <section className="flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-neutral-100 px-5 py-3">
-        <h2 className="text-lg font-semibold text-navy-900">{props.title}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-navy-900">
+          {props.title}
+          {props.count !== undefined && (
+            <span
+              aria-label={`${props.count} ${props.count === 1 ? "item" : "items"}`}
+              className="rounded-full px-2.5 py-0.5 text-base font-semibold bg-navy-50 tabular-nums text-navy-800 ring-1 ring-navy-100"
+            >
+              {props.count}
+            </span>
+          )}
+        </h2>
       </div>
       {props.items.length === 0 ? (
         <p className="px-5 py-4 text-base text-neutral-600">{props.empty}</p>
@@ -119,13 +130,17 @@ export function TodoSection(props: {
 
 // What Dana already told the app: greyed and crossed out, like a checked-off to-do (D55).
 // Shows three; the rest open in place, so the column doesn't grow without end (D63).
+// One line each, five before "Show all", so the side column stays short (D83). A note Dana
+// typed gets a second small line, so whoever covers for her sees it (D84).
+const DONE_SHOWN = 5;
+
 export function DoneSection({
   items,
 }: {
   items: { code: string; name: string; said: string; note: string }[];
 }) {
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, 3);
+  const shown = all ? items : items.slice(0, DONE_SHOWN);
   return (
     <section className="rounded-xl border border-neutral-200 bg-white px-5 py-3 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -135,29 +150,30 @@ export function DoneSection({
         </span>
       </div>
       {items.length > 0 && (
-        <ul className="divide-y divide-neutral-100">
+        <ul className="mt-1 divide-y divide-neutral-100">
           {shown.map((d) => (
             <li key={d.code + d.said}>
               <Link
                 href={`/item/${encodeURIComponent(d.code)}`}
-                className="-mx-2 block rounded-md px-2 py-2 transition-colors hover:bg-navy-50"
+                className="-mx-2 block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-navy-50"
               >
-                <span className="text-neutral-500 line-through">{d.name}</span>
-                <span className="block text-sm text-green-800">
-                  {d.said}
-                  {d.note && (
-                    <span className="text-neutral-600">
-                      {" "}
-                      · &ldquo;{d.note}&rdquo;
-                    </span>
-                  )}
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="truncate text-neutral-500 line-through">
+                    {d.name}
+                  </span>
+                  <span className="shrink-0 text-green-800">· {d.said}</span>
                 </span>
+                {d.note && (
+                  <span className="block truncate text-neutral-600">
+                    &ldquo;{d.note}&rdquo;
+                  </span>
+                )}
               </Link>
             </li>
           ))}
         </ul>
       )}
-      {items.length > 3 && (
+      {items.length > DONE_SHOWN && (
         <button
           onClick={() => setAll(!all)}
           className="mt-1 text-sm text-navy-600 hover:underline"
