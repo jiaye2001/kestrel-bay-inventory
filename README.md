@@ -52,17 +52,7 @@ I worked as the product owner and used Claude Code as my engineer and analyst. F
 
 Next.js 16 (React, TypeScript), PostgreSQL on Neon, Tailwind CSS and Vitest, deployed on Vercel.
 
-```mermaid
-flowchart LR
-  csv["BlueTide CSV exports"] -- "npm run import (once)" --> db[("Neon Postgres<br/>7 tables")]
-  dana["Dana's browser"] -- "GET a page" --> app["app/<br/>controllers"]
-  app -- "SQL in model/db.ts" --> db
-  app --> calc["model/calc.ts<br/>all the math"]
-  calc --> views["views/<br/>screens"]
-  views -- "finished page" --> dana
-  dana -- "POST: I've handled this" --> actions["app/actions.ts"]
-  actions -- "writes to handled only" --> db
-```
+![Architecture: the browser talks to the Next.js app on Vercel; controllers run the math and hand it to views; all SQL goes through model/db.ts to Neon Postgres, loaded once from the BlueTide CSVs](docs/architecture.svg)
 
 The folders follow MVC:
 
