@@ -96,7 +96,6 @@ export default function MondayScreen(props: {
                 title="Act now"
                 dot="bg-red-600"
                 badge={String(orderTodo.length)}
-                hint="Will run short before a new order can get here."
                 total={props.orderNow.length}
                 empty="Nothing needs action right now."
                 onSeeAll={() => setView("order")}
@@ -114,7 +113,6 @@ export default function MondayScreen(props: {
                 title="Late shipment"
                 dot="bg-yellow-400"
                 badge={String(lateTodo.length)}
-                hint="Only OK if an overdue order arrives."
                 total={props.lateShipment.length}
                 empty="Nothing depends on a late order."
                 onSeeAll={() => setView("late")}
@@ -129,7 +127,6 @@ export default function MondayScreen(props: {
                 title="Stuck with"
                 dot="bg-orange-400"
                 badge={money(stuckValue)}
-                hint="Unlikely to sell at full price. Most money first."
                 total={props.stuck.length}
                 empty="Nothing stuck right now."
                 onSeeAll={() => setView("stuck")}
@@ -145,7 +142,6 @@ export default function MondayScreen(props: {
                 title="Your notes"
                 dot="bg-neutral-400"
                 badge={String(props.handled.length)}
-                hint="Phone orders and items you marked as handled."
                 total={props.handled.length}
                 empty="Nothing yet. Use “I’ve handled this” on any item page."
                 onSeeAll={() => setView("handled")}
@@ -213,11 +209,11 @@ export default function MondayScreen(props: {
 }
 
 // One box on the overview: the top three to-do rows and a way to see the full list (D44).
+// No explanation line: each row says what it means; the full list has the sentence (D47).
 function Block(props: {
   title: string;
   dot: string;
   badge: string;
-  hint: string;
   total: number; // including handled rows, for "See all"
   empty: string;
   rows: { code: string; name: string; main: string; sub: string; subTone?: "red" }[];
@@ -233,7 +229,6 @@ function Block(props: {
         </h2>
         <span className="text-2xl font-semibold">{props.badge}</span>
       </div>
-      <p className="mb-1 text-sm text-neutral-600">{props.hint}</p>
       {top.length === 0 ? (
         <p className="flex-1 py-2 text-base text-neutral-600">{props.empty}</p>
       ) : (
@@ -261,7 +256,7 @@ function Block(props: {
           onClick={props.onSeeAll}
           className="mt-1 self-start rounded-md px-3 py-1 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
         >
-          See all {props.total} →
+          {props.total > top.length ? `+${props.total - top.length} more · ` : ""}See all {props.total} →
         </button>
       )}
     </section>
