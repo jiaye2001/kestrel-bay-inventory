@@ -174,7 +174,7 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
       value: lot.qty * (lot.unitCost ?? 0),
       note:
         lot.uom !== item.sellUom
-          ? `Received in ${lot.uom}: ${lot.qty} ${lot.uom.toLowerCase()} ÷ ${parsePackSize(item.packSize)} lb a case`
+          ? `received as ${lot.qty} ${lot.uom.toLowerCase()}` // the lb-per-case is shown next to the total
           : undefined,
     };
     if (lot.expiryDate && lot.expiryDate < today) stock.expired.push(entry);

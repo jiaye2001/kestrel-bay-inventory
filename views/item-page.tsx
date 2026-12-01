@@ -17,6 +17,7 @@ const day = (iso: string) =>
 const dayYear = (iso: string) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const weeks = (n: number | null) => `${n} ${n === 1 ? "week" : "weeks"}`; // "1 week", not "1 weeks"
 
 const STATUS = {
   order: { label: "Act now", style: "bg-red-50 text-red-800 ring-red-200" },
@@ -76,7 +77,7 @@ function Detail({ r }: { r: ItemResult }) {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
             <span className={`rounded-md px-2 py-0.5 ring-1 ${status.style}`}>{status.label}</span>
             {r.vendorLabel}
-            {r.leadWeeks !== null && ` · lead time ${r.leadWeeks} weeks + ${r.extraWeeks} weeks extra`}
+            {r.leadWeeks !== null && ` · lead time ${weeks(r.leadWeeks)} + ${weeks(r.extraWeeks)} extra`}
           </p>
         </div>
         <HandledForm
@@ -119,7 +120,7 @@ function Detail({ r }: { r: ItemResult }) {
                 value={r.plan && r.plan.orderAtLeast > 0 ? `${num(r.plan.orderAtLeast)} ${r.unit}` : "No order needed"}
                 sub={
                   r.plan && r.plan.orderAtLeast > 0
-                    ? `incl. ${r.extraWeeks} weeks extra`
+                    ? `incl. ${weeks(r.extraWeeks)} extra`
                     : "nothing ordered today lands in time"
                 }
                 info={INFO.orderAtLeast}
@@ -217,29 +218,53 @@ function OrderMath({ r }: { r: ItemResult }) {
   const bridge = r.incoming
     .filter((i) => !i.late && r.runsOut && i.estimate > r.runsOut && i.estimate < r.earliestArrival!)
     .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
+  // The sums, shown only when Dana asks for them (D48).
+  const mathBefore =
+    p.missedBefore > 0
+      ? p.leftAtArrival === 0 && p.expiringBefore === 0
+        ? `Before ${landsOn}: ${num(p.salesBefore)} expected sales − ${num(r.onHand)} on hand − ${num(p.arrivingBefore)} arriving = ${num(p.missedBefore)} short.`
+        : bridge
+          ? `Out from ${day(r.runsOut!)} until ${bridge.ref} lands ${day(bridge.estimate)}: about ${num(p.missedBefore)} short.`
+          : null
+      : null;
+  const mathAfter =
+    p.orderAtLeast > 0 && p.simple
+      ? `${landsOn}–${endOn}: ${num(p.salesAfter)} expected sales − ${num(p.leftAtArrival)} left by then − ${num(p.arrivingAfter)} arriving = order at least ${num(p.orderAtLeast)}.`
+      : `${landsOn}–${endOn} includes ${weeks(r.extraWeeks)} extra in case the order is late.`;
+
+  // Two plain lines first; the math is one click away (D48).
   return (
-    <div className="mt-3 space-y-2 rounded-md bg-navy-50 px-3 py-2 text-base text-navy-900">
+    <div className="mt-3 space-y-1 rounded-md bg-navy-50 px-3 py-2 text-base text-navy-900">
       {p.missedBefore > 0 && (
         <p>
           <b className="text-red-700">
-            Before {landsOn}: about {num(p.missedBefore)} {r.unit} short.
+            ⚠ About {num(p.missedBefore)} {r.unit} short before {landsOn}.
           </b>{" "}
-          {p.leftAtArrival === 0 && p.expiringBefore === 0
-            ? `${num(p.salesBefore)} expected sales − ${num(r.onHand)} on hand − ${num(p.arrivingBefore)} arriving = ${num(p.missedBefore)}. `
-            : bridge
-              ? `Out from ${day(r.runsOut!)} until ${bridge.ref} lands ${day(bridge.estimate)}. `
-              : ""}
-          Nothing ordered today lands in time. Find a bridge: another supplier, or ask the vendor to move up a PO.
+          No order lands in time: find a bridge.
         </p>
       )}
       <p>
-        <b>{p.orderAtLeast > 0 ? `Order at least ${num(p.orderAtLeast)} ${r.unit}.` : "No new order needed yet."}</b>{" "}
-        {p.orderAtLeast > 0 && p.simple
-          ? `Expected sales ${landsOn}–${endOn}: ${num(p.salesAfter)} − left by then ${num(p.leftAtArrival)} − arriving then ${num(p.arrivingAfter)} = ${num(p.orderAtLeast)}.`
-          : p.orderAtLeast === 0
-            ? `What's already coming covers ${landsOn}–${endOn}, including ${r.extraWeeks} weeks extra.`
-            : `That covers ${landsOn}–${endOn}, including ${r.extraWeeks} weeks extra.`}
+        {p.orderAtLeast > 0 ? (
+          <>
+            <b>
+              Order at least {num(p.orderAtLeast)} {r.unit}
+            </b>{" "}
+            to cover {landsOn}–{endOn}.
+          </>
+        ) : (
+          <>
+            <b>No new order needed</b>: what&apos;s already coming covers {landsOn}–{endOn}.
+          </>
+        )}
       </p>
+      <details className="pt-1 text-base">
+        <summary className="cursor-pointer text-navy-600">Show the math</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-neutral-800">
+          {mathBefore && <li>{mathBefore}</li>}
+          <li>{mathAfter}</li>
+          {p.missedBefore > 0 && <li>A bridge means another supplier, or asking the vendor to move up a PO.</li>}
+        </ul>
+      </details>
     </div>
   );
 }
@@ -277,15 +302,17 @@ function WhatWeHave({ r }: { r: ItemResult }) {
           rows={lots.map((l) => [
             <span key="w">
               {locationName(l.location)}
-              <span className="block text-sm text-neutral-600">Lot {l.lotNo ?? "—"}</span>
-              {l.note && <span className="block text-sm text-neutral-600">{l.note}</span>}
+              <span className="block text-sm text-neutral-500">
+                Lot {l.lotNo ?? "—"}
+                {l.note && ` · ${l.note}`}
+              </span>
             </span>,
             <span key="q">
               {num(l.qty)}
-              <span className="block text-sm text-neutral-600">{money(l.value)}</span>
+              <span className="block text-sm text-neutral-500">{money(l.value)}</span>
             </span>,
             <span key="e">
-              {l.expiryDate ? dayYear(l.expiryDate) : "—"}
+              <span className="whitespace-nowrap">{l.expiryDate ? dayYear(l.expiryDate) : "—"}</span>
               <span className="block">{lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}</span>
               {unsold.get(`${l.location}|${l.lotNo}`) && (
                 <span className="mt-1 block text-sm text-red-700">~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold</span>
