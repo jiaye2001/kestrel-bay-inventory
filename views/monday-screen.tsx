@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import InfoTip from "./info-tip";
-import ItemSearch, { type SearchItem } from "./item-search";
 import DownloadButton from "./download";
 import { LOCATION_NAMES, SELLABLE_LOCATIONS, SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
 import type { AllItemRow, HandledRow, LateRow, OrderNowRow, StuckRow } from "@/views/rows";
@@ -41,6 +40,8 @@ const makeInfo = (sixMonthLine: string) => ({
 });
 type Info = ReturnType<typeof makeInfo>;
 
+type View = "overview" | Tab;
+
 export default function MondayScreen(props: {
   today: string;
   stockDate: string;
@@ -49,30 +50,31 @@ export default function MondayScreen(props: {
   stuck: StuckRow[];
   handled: HandledRow[];
   allItems: AllItemRow[];
-  items: SearchItem[];
   sixMonthLine: string; // ISO date, worked out on the server
 }) {
   const INFO = makeInfo(props.sixMonthLine);
-  const [tab, setTab] = useState<Tab>("order");
-  // Tab numbers count what's still to do; handled rows sit in the lower block (D34).
+  const [view, setView] = useState<View>("overview"); // D44: one screen first, details on demand
+  const [allFilter, setAllFilter] = useState("");
+  // Numbers count what's still to do; handled rows sit in the lower block (D34).
   const todo = <T extends { handled: string | null }>(rows: T[]) => rows.filter((r) => !r.handled);
-  const stuckValue = todo(props.stuck).reduce((sum, r) => sum + r.value, 0);
+  const stuckTodo = [...todo(props.stuck)].sort((a, b) => b.value - a.value);
+  const stuckValue = stuckTodo.reduce((sum, r) => sum + r.value, 0);
+  const orderTodo = [...todo(props.orderNow)].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
+  const lateTodo = todo(props.lateShipment);
 
-  const tabs: { id: Tab; label: string; badge: string; dot: string }[] = [
-    { id: "order", label: "Order now", badge: String(todo(props.orderNow).length), dot: "bg-red-600" },
-    { id: "late", label: "Late shipment", badge: String(todo(props.lateShipment).length), dot: "bg-yellow-400" },
-    { id: "stuck", label: "Stuck with", badge: money(stuckValue), dot: "bg-orange-400" },
-    { id: "handled", label: "Your notes", badge: String(props.handled.length), dot: "bg-neutral-400" },
-    // Not a to-do: the full list, so it has no status color (D43).
-    { id: "all", label: "All items", badge: String(props.allItems.length), dot: "bg-navy-100 ring-1 ring-navy-600" },
-  ];
+  const titles: Record<Tab, { label: string; dot: string }> = {
+    order: { label: "Order now", dot: "bg-red-600" },
+    late: { label: "Late shipment", dot: "bg-yellow-400" },
+    stuck: { label: "Stuck with", dot: "bg-orange-400" },
+    handled: { label: "Your notes", dot: "bg-neutral-400" },
+    all: { label: "All items", dot: "bg-navy-100 ring-1 ring-navy-600" },
+  };
 
   return (
     <div className="min-h-screen">
       <header className="bg-navy-900 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <h1 className="text-xl font-semibold">Kestrel Bay · Monday ordering</h1>
-          <ItemSearch items={props.items} />
           <p className="text-sm text-navy-100">
             {new Date(props.today + "T00:00:00").toLocaleDateString("en-US", {
               weekday: "long",
@@ -85,40 +87,173 @@ export default function MondayScreen(props: {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-4">
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Sections">
-          {tabs.map((t) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                aria-pressed={active}
-                className={`rounded-lg px-3 py-2 text-left ring-1 transition-colors duration-300 active:scale-[0.98] ${
-                  active
-                    ? "bg-navy-800 text-white ring-navy-800"
-                    : "bg-white text-neutral-800 ring-neutral-200 hover:bg-navy-50"
-                }`}
-              >
-                <span className="flex items-center gap-2 text-base">
-                  <span className={`h-2.5 w-2.5 rounded-full ${t.dot}`} />
-                  {t.label}
-                </span>
-                <span className="mt-0.5 block text-xl font-semibold">{t.badge}</span>
-              </button>
-            );
-          })}
-        </nav>
+      <main className="mx-auto max-w-7xl px-4 py-3">
+        {view === "overview" ? (
+          <div key="overview" className="tab-fade">
+            <div className="grid gap-3 md:grid-cols-2">
+              <Block
+                title="Order now"
+                dot="bg-red-600"
+                badge={String(orderTodo.length)}
+                hint="Will run out before a new order could get here."
+                total={props.orderNow.length}
+                empty="Nothing to order right now."
+                onSeeAll={() => setView("order")}
+                rows={orderTodo.map((r) => ({
+                  code: r.code,
+                  name: r.name,
+                  main: `Runs out ${day(r.runsOut)}`,
+                  sub: r.orderAtLeast > 0 ? `Order at least ${num(r.orderAtLeast)} ${r.unit}` : "Short before any new order can land",
+                }))}
+              />
+              <Block
+                title="Late shipment"
+                dot="bg-yellow-400"
+                badge={String(lateTodo.length)}
+                hint="Only OK if an overdue order arrives."
+                total={props.lateShipment.length}
+                empty="Nothing depends on a late order."
+                onSeeAll={() => setView("late")}
+                rows={lateTodo.map((r) => ({
+                  code: r.code,
+                  name: r.name,
+                  main: `Runs out ${day(r.runsOut)}`,
+                  sub: `Needs ${r.po} (${num(r.poQty)} ${r.unit})`,
+                }))}
+              />
+              <Block
+                title="Stuck with"
+                dot="bg-orange-400"
+                badge={money(stuckValue)}
+                hint="Unlikely to sell at full price. Most money first."
+                total={props.stuck.length}
+                empty="Nothing stuck right now."
+                onSeeAll={() => setView("stuck")}
+                rows={stuckTodo.map((r) => ({
+                  code: r.code,
+                  name: r.name,
+                  main: money(r.value),
+                  sub: r.expiresUnsold.value > 0 ? `~${money(r.expiresUnsold.value)} expires unsold` : (r.note ?? ""),
+                  subTone: r.expiresUnsold.value > 0 ? ("red" as const) : undefined,
+                }))}
+              />
+              <Block
+                title="Your notes"
+                dot="bg-neutral-400"
+                badge={String(props.handled.length)}
+                hint="Phone orders and items you marked as handled."
+                total={props.handled.length}
+                empty="Nothing yet. Use “I’ve handled this” on any item page."
+                onSeeAll={() => setView("handled")}
+                rows={props.handled.map((r) => ({ code: r.code, name: r.name, main: r.said, sub: r.until ? `Until ${day(r.until)}` : "" }))}
+              />
+            </div>
 
-        <section key={tab} className="tab-fade mt-4 rounded-lg bg-white p-4 ring-1 ring-neutral-200">
-          {tab === "order" && <OrderNowTab rows={props.orderNow} INFO={INFO} />}
-          {tab === "late" && <LateTab rows={props.lateShipment} INFO={INFO} />}
-          {tab === "stuck" && <StuckTab rows={props.stuck} INFO={INFO} />}
-          {tab === "handled" && <HandledTab rows={props.handled} />}
-          {tab === "all" && <AllItemsTab rows={props.allItems} />}
-        </section>
+            {/* Every item, one filter box away (D43, D44). Typing opens the full list. */}
+            <section className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-white px-4 py-3 ring-1 ring-neutral-200">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <span className="h-2.5 w-2.5 rounded-full bg-navy-100 ring-1 ring-navy-600" />
+                All items ({props.allItems.length})
+              </h2>
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Filter items</span>
+                <input
+                  value={allFilter}
+                  onChange={(e) => {
+                    setAllFilter(e.target.value);
+                    setView("all");
+                  }}
+                  placeholder="Find any item: code, name or vendor, e.g. salmon"
+                  className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                />
+              </label>
+              <button
+                onClick={() => setView("all")}
+                className="rounded-md px-3 py-2 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
+              >
+                See all {props.allItems.length} →
+              </button>
+            </section>
+          </div>
+        ) : (
+          <section key={view} className="tab-fade rounded-lg bg-white p-4 ring-1 ring-neutral-200">
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => setView("overview")}
+                className="rounded-md px-3 py-1.5 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
+              >
+                ← Back to overview
+              </button>
+              <h2 className="flex items-center gap-2 text-xl font-semibold">
+                <span className={`h-3 w-3 rounded-full ${titles[view].dot}`} />
+                {titles[view].label}
+              </h2>
+            </div>
+            {view === "order" && <OrderNowTab rows={props.orderNow} INFO={INFO} />}
+            {view === "late" && <LateTab rows={props.lateShipment} INFO={INFO} />}
+            {view === "stuck" && <StuckTab rows={props.stuck} INFO={INFO} />}
+            {view === "handled" && <HandledTab rows={props.handled} />}
+            {view === "all" && <AllItemsTab rows={props.allItems} filter={allFilter} setFilter={setAllFilter} />}
+          </section>
+        )}
       </main>
     </div>
+  );
+}
+
+// One box on the overview: the top three to-do rows and a way to see the full list (D44).
+function Block(props: {
+  title: string;
+  dot: string;
+  badge: string;
+  hint: string;
+  total: number; // including handled rows, for "See all"
+  empty: string;
+  rows: { code: string; name: string; main: string; sub: string; subTone?: "red" }[];
+  onSeeAll: () => void;
+}) {
+  const top = props.rows.slice(0, 3);
+  return (
+    <section className="flex flex-col rounded-lg bg-white px-4 py-3 ring-1 ring-neutral-200">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <span className={`h-3 w-3 rounded-full ${props.dot}`} />
+          {props.title}
+        </h2>
+        <span className="text-2xl font-semibold">{props.badge}</span>
+      </div>
+      <p className="mb-1 text-sm text-neutral-600">{props.hint}</p>
+      {top.length === 0 ? (
+        <p className="flex-1 py-2 text-base text-neutral-600">{props.empty}</p>
+      ) : (
+        <ul className="flex-1 divide-y divide-neutral-100">
+          {top.map((r) => (
+            <li key={r.code} className="flex flex-col gap-0.5 py-1.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+              <span className="min-w-0">
+                <Link href={`/item/${encodeURIComponent(r.code)}`} className="font-medium text-navy-600 hover:underline">
+                  {r.code}
+                </Link>
+                <span className="block truncate text-sm text-neutral-600">{r.name}</span>
+              </span>
+              <span className="shrink-0 sm:text-right">
+                <span className="block font-semibold">{r.main}</span>
+                {r.sub && (
+                  <span className={`block text-sm ${r.subTone === "red" ? "text-red-700" : "text-neutral-600"}`}>{r.sub}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.total > 0 && (
+        <button
+          onClick={props.onSeeAll}
+          className="mt-1 self-start rounded-md px-3 py-1 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
+        >
+          See all {props.total} →
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -259,8 +394,15 @@ const STATUS_TAG: Record<AllItemRow["status"], { label: string; style: string }>
 };
 
 // Every frozen item, with a filter box: browse first, then narrow down (D43).
-function AllItemsTab({ rows }: { rows: AllItemRow[] }) {
-  const [filter, setFilter] = useState("");
+function AllItemsTab({
+  rows,
+  filter,
+  setFilter,
+}: {
+  rows: AllItemRow[];
+  filter: string;
+  setFilter: (v: string) => void;
+}) {
   const q = filter.trim().toUpperCase();
   const shown = q
     ? rows.filter((r) => r.code.includes(q) || r.name.toUpperCase().includes(q) || r.vendor.toUpperCase().includes(q))
@@ -278,6 +420,7 @@ function AllItemsTab({ rows }: { rows: AllItemRow[] }) {
         <span className="sr-only">Filter items</span>
         <input
           value={filter}
+          autoFocus
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter: code, name or vendor, e.g. salmon"
           className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
