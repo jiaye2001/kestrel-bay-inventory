@@ -82,12 +82,15 @@ export type AllItemRow = {
   code: string;
   name: string;
   category: string; // cleaned: "Shrimp", "Salmon"..., ZZ items are "Old items"
-  vendor: string;
+  vendor: string; // full label, still searchable
+  region: string; // "Vietnam": short enough for one line in the table (D85)
   status: "order" | "late" | "stuck" | "ok" | "old" | "notSelling";
   onHand: number;
   expired: number; // expired cases still on the books, shown next to on hand
   unit: string;
-  outlook: string; // "Runs out Dec 23" / "Lasts past Feb 21": the same dates as the Monday screen (D70)
+  outlook: string; // "Runs out Dec 23" / "OK through Feb 21" / "~577 won't sell in time": as on the Monday screen (D70, D88)
+  onOrder: string; // "600 · Jan 25": what's coming and counted, so Dana doesn't order twice (D85)
+  runsOut: string | null; // for "Needs action first" (D86)
   handled: string | null;
 };
 
@@ -174,12 +177,29 @@ export function stuckActionFor(r: ItemResult): string {
 export function stuckShortFor(r: ItemResult): string {
   const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
   if (r.expiresUnsold.qty > 0)
-    return r.demand.stopped
-      ? `Not selling · ~${num(r.expiresUnsold.qty)} ${r.unit} will expire`
+    return r.demand.stopped && r.demand.lastSale
+      ? `No sales since ${month(r.demand.lastSale)}, so ~${num(r.expiresUnsold.qty)} ${r.unit} will expire`
       : expired > 0
-        ? `~${num(r.expiresUnsold.qty)} won't sell · ${num(expired)} already expired`
+        ? `~${num(r.expiresUnsold.qty)} ${r.unit} won't sell · ${num(expired)} already expired`
         : `~${num(r.expiresUnsold.qty)} ${r.unit} won't sell in time`;
   if (expired > 0) return `${num(expired)} ${r.unit} already expired`;
+  return "More than needed at Harbor";
+}
+
+// All items Outlook for a stuck item: only what happens next. Expired stock is a fact
+// about today, so it stays under On hand (D90).
+function stuckOutlookFor(r: ItemResult): string {
+  const q = r.expiresUnsold.qty;
+  if (q > 0)
+    return r.demand.stopped && r.demand.lastSale
+      ? `No sales since ${month(r.demand.lastSale)}, so ~${num(q)} ${r.unit} will expire`
+      : `~${num(q)} ${r.unit} won't sell in time`;
+  // Says the rest is fine, which "Expired stock only" didn't (D91).
+  const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
+  if (expired > 0)
+    return r.onHand > 0
+      ? `Only the ${num(expired)} expired ${r.unit} need clearing`
+      : `All ${num(expired)} ${r.unit} expired`;
   return "More than needed at Harbor";
 }
 
@@ -213,15 +233,30 @@ function stuckDate(r: ItemResult): {
   return { dateOn: any[0] ?? TODAY, dateLabel: "first expiry" };
 }
 
-// "Runs out Dec 23" / "Lasts past Feb 21" / "Not selling": the same dates as the Monday screen,
+// "Runs out Dec 23" / "OK through Feb 21" / "Not selling": the same dates as the Monday screen,
 // not a separate weeks-of-stock average that could disagree with them (D70).
 function outlookFor(r: ItemResult): string {
   if (r.dead) return "Old item";
   if (r.demand.stopped) return "Not selling";
   if (r.runsOut) return `Runs out ${day(r.runsOut)}`;
   if (r.lostWeeks.length)
-    return `Lasts past ${day(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
+    return `OK through ${day(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
   return "—";
+}
+
+// "600 · Jan 25" for orders on the way and counted; late ones say so; "—" if nothing (D85).
+function onOrderFor(r: ItemResult): string {
+  const counted = r.incoming
+    .filter((i) => !i.late)
+    .sort((a, b) => a.estimate.localeCompare(b.estimate));
+  const late = r.incoming.filter((i) => i.late).reduce((t, i) => t + i.qty, 0);
+  const parts: string[] = [];
+  if (counted.length)
+    parts.push(
+      `${num(counted.reduce((t, i) => t + i.qty, 0))} · ${day(counted[0].estimate)}`,
+    );
+  if (late > 0) parts.push(`${num(late)} late`);
+  return parts.join(" + ") || "—";
 }
 
 // "You ordered 300 on Nov 16" / "Handled until Nov 23" / null
@@ -352,27 +387,35 @@ export function mondayData(results: ItemResult[]): MondayData {
     }
   }
   const allItems: AllItemRow[] = results
-    .map((r) => ({
-      code: r.item.code,
-      name: itemName(r.item.description),
-      category: categoryLabel(r.item.category, r.item.code),
-      vendor: r.vendorLabel,
-      // The same status as the Monday screen; items that are fine but not normal get their own words.
-      status:
-        r.status !== "ok"
-          ? r.status
-          : r.dead
-            ? ("old" as const)
-            : r.demand.stopped
-              ? ("notSelling" as const)
-              : ("ok" as const),
-      onHand: Math.round(r.onHand),
-      expired: Math.round(r.stock.expired.reduce((t, l) => t + l.qty, 0)),
-      unit: r.unit,
-      outlook: outlookFor(r),
-      handled: handledTag(r),
-    }))
-    .sort((a, b) => a.code.localeCompare(b.code));
+    .map((r) => {
+      // Stuck items won't run out, so "OK through" read as "fine": say what's wrong instead (D88, D90).
+      const outlook = r.status === "stuck" ? stuckOutlookFor(r) : outlookFor(r);
+      return {
+        code: r.item.code,
+        name: itemName(r.item.description),
+        category: categoryLabel(r.item.category, r.item.code),
+        vendor: r.vendorLabel,
+        region: r.vendorRegion,
+        // The same status as the Monday screen; items that are fine but not normal get their own words.
+        status:
+          r.status !== "ok"
+            ? r.status
+            : r.dead
+              ? ("old" as const)
+              : r.demand.stopped
+                ? ("notSelling" as const)
+                : ("ok" as const),
+        onHand: Math.round(r.onHand),
+        expired: Math.round(r.stock.expired.reduce((t, l) => t + l.qty, 0)),
+        unit: r.unit,
+        outlook,
+        onOrder: onOrderFor(r),
+        runsOut: r.runsOut,
+        handled: handledTag(r),
+      };
+    })
+    // By name, the way the table reads (D85).
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   return { runsOut, lateOrder, stuck, handled, allItems };
 }

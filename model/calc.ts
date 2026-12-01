@@ -658,6 +658,7 @@ export type Status = "order" | "late" | "stuck" | "ok";
 export type ItemResult = {
   item: Item;
   vendorName: string; // "Bien Xanh"
+  vendorRegion: string; // "Vietnam": what Dana calls the vendor (D23)
   vendorLabel: string; // "Bien Xanh (Vietnam)"
   unit: string;
   dead: boolean;
@@ -837,6 +838,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
       : item.vendorCode === "OCN"
         ? "OCN"
         : "None",
+    vendorRegion: vendor ? vendor.region : "Old vendor",
     vendorLabel: vendor
       ? `${vendor.name} (${vendor.region})`
       : item.vendorCode === "OCN"
