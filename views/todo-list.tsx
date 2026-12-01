@@ -28,7 +28,9 @@ export function TodoRow({ t }: { t: TodoItem }) {
         href={`/item/${encodeURIComponent(t.code)}`}
         className={`${GRID} -mx-2 items-center rounded-md px-2 py-2.5 transition-colors hover:bg-navy-50`}
       >
-        <span className={`rounded-lg py-2 text-center text-lg font-semibold tabular-nums ${TILE[t.tone]}`}>
+        <span
+          className={`rounded-lg py-2 text-center text-lg font-semibold tabular-nums ${TILE[t.tone]}`}
+        >
           {t.tile}
         </span>
         <span className="min-w-0">
@@ -42,7 +44,9 @@ export function TodoRow({ t }: { t: TodoItem }) {
           </span>
           <span className="block text-lg font-semibold text-navy-900">
             {t.action}
-            {t.sub && <span className="font-normal text-neutral-600"> · {t.sub}</span>}
+            {t.sub && (
+              <span className="font-normal text-neutral-600"> · {t.sub}</span>
+            )}
           </span>
         </span>
       </Link>
@@ -72,7 +76,9 @@ export function TodoSection(props: {
         <p className="py-2 text-base text-neutral-600">{props.empty}</p>
       ) : (
         <>
-          <p className={`${GRID} mt-2 text-xs font-medium uppercase tracking-wide text-neutral-500`}>
+          <p
+            className={`${GRID} mt-2 text-xs font-medium uppercase tracking-wide text-neutral-500`}
+          >
             <span className="text-center">{props.columns[0]}</span>
             <span>{props.columns[1]}</span>
           </p>
@@ -83,18 +89,26 @@ export function TodoSection(props: {
           </ul>
         </>
       )}
-      {props.footer && <div className="border-t border-neutral-100 pt-2">{props.footer}</div>}
+      {props.footer && (
+        <div className="border-t border-neutral-100 pt-2">{props.footer}</div>
+      )}
     </section>
   );
 }
 
 // What Dana already told the app: greyed and crossed out, like a checked-off to-do (D55).
-export function DoneSection({ items }: { items: { code: string; name: string; said: string; note: string }[] }) {
+export function DoneSection({
+  items,
+}: {
+  items: { code: string; name: string; said: string; note: string }[];
+}) {
   return (
     <section className="rounded-lg bg-white px-4 py-3 ring-1 ring-neutral-200">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold text-neutral-600">✓ Done</h2>
-        {items.length === 0 && <span className="text-base text-neutral-500">Nothing yet</span>}
+        {items.length === 0 && (
+          <span className="text-base text-neutral-500">Nothing yet</span>
+        )}
       </div>
       {items.length > 0 && (
         <ul className="divide-y divide-neutral-100">
@@ -107,7 +121,12 @@ export function DoneSection({ items }: { items: { code: string; name: string; sa
                 <span className="text-neutral-500 line-through">{d.name}</span>
                 <span className="block text-sm text-green-800">
                   {d.said}
-                  {d.note && <span className="text-neutral-600"> · &ldquo;{d.note}&rdquo;</span>}
+                  {d.note && (
+                    <span className="text-neutral-600">
+                      {" "}
+                      · &ldquo;{d.note}&rdquo;
+                    </span>
+                  )}
                 </span>
               </Link>
             </li>

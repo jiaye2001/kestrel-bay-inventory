@@ -2,7 +2,13 @@
 import { useState } from "react";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
-export default function InfoTip({ text, alignRight }: { text: string; alignRight?: boolean }) {
+export default function InfoTip({
+  text,
+  alignRight,
+}: {
+  text: string;
+  alignRight?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative inline-flex">

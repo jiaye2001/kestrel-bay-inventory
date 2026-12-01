@@ -88,7 +88,10 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
+  return Math.round(
+    (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) /
+      86_400_000,
+  );
 }
 export function addMonths(iso: string, months: number): string {
   const d = new Date(iso + "T00:00:00Z");
@@ -100,7 +103,8 @@ export function addMonths(iso: string, months: number): string {
 
 export const isFrozen = (item: Item) => item.storage === "FROZEN";
 export const isDead = (item: Item) =>
-  item.code.startsWith(DEAD_CODE_PREFIX) || !ACTIVE_STATUSES.includes(item.status);
+  item.code.startsWith(DEAD_CODE_PREFIX) ||
+  !ACTIVE_STATUSES.includes(item.status);
 
 // Free-text pack size -> pounds per case (D9 ⑤). null when it can't be read
 // ("per lb", "catch wt", blank). Examples: "6x2.2lb" = 13.2, "10/2#" = 20, "5kg" = 11.02.
@@ -115,7 +119,11 @@ export function parsePackSize(text: string | null): number | null {
 }
 
 // A quantity in the item's own selling unit, or null if we can't convert.
-export function toSellUnits(qty: number, uom: string, item: Item): number | null {
+export function toSellUnits(
+  qty: number,
+  uom: string,
+  item: Item,
+): number | null {
   if (!item.sellUom || uom === item.sellUom) return qty;
   const lbPerCase = parsePackSize(item.packSize);
   if (lbPerCase === null) return null;
@@ -124,7 +132,8 @@ export function toSellUnits(qty: number, uom: string, item: Item): number | null
   return null;
 }
 
-export const unitName = (item: Item) => (item.sellUom === "LB" ? "lb" : "cases");
+export const unitName = (item: Item) =>
+  item.sellUom === "LB" ? "lb" : "cases";
 
 // ---------- Stock on hand (D9 ①–④, D17) ----------
 
@@ -144,7 +153,10 @@ export type Stock = {
 };
 
 export function latestSnapshot(lots: Lot[]): string {
-  return lots.reduce((max, l) => (l.snapshotDate > max ? l.snapshotDate : max), "");
+  return lots.reduce(
+    (max, l) => (l.snapshotDate > max ? l.snapshotDate : max),
+    "",
+  );
 }
 
 export function stockFor(item: Item, lots: Lot[], today: string): Stock {
@@ -153,13 +165,17 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
   for (const lot of lots) {
     if (lot.itemCode !== item.code || lot.snapshotDate !== snapshot) continue;
     if (lot.qty < 0) {
-      stock.flags.push(`Lot ${lot.lotNo ?? "(no number)"} shows ${lot.qty} ${lot.uom} in BlueTide. Counted as 0.`);
+      stock.flags.push(
+        `Lot ${lot.lotNo ?? "(no number)"} shows ${lot.qty} ${lot.uom} in BlueTide. Counted as 0.`,
+      );
       continue;
     }
     if (lot.qty === 0) continue;
     const qty = toSellUnits(lot.qty, lot.uom, item);
     if (qty === null) {
-      stock.flags.push(`Lot ${lot.lotNo} is in ${lot.uom} and pack size "${item.packSize}" can't be converted. Not counted.`);
+      stock.flags.push(
+        `Lot ${lot.lotNo} is in ${lot.uom} and pack size "${item.packSize}" can't be converted. Not counted.`,
+      );
       continue;
     }
     if (!SELLABLE_LOCATIONS.includes(lot.location)) {
@@ -180,14 +196,19 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
     if (lot.expiryDate && lot.expiryDate < today) stock.expired.push(entry);
     else stock.sellable.push(entry);
   }
-  stock.sellable.sort((a, b) => (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"));
+  stock.sellable.sort((a, b) =>
+    (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
+  );
   return stock;
 }
 
 // ---------- Demand (D10, D15, D30, D38) ----------
 
 // A real sale: invoiced, positive, not free, not a transfer or the cruise one-off.
-export function isRealSale(sale: Sale, customerTypes: Map<string, string | null>): boolean {
+export function isRealSale(
+  sale: Sale,
+  customerTypes: Map<string, string | null>,
+): boolean {
   const type = customerTypes.get(sale.customerCode ?? "") ?? null;
   return (
     sale.status === "INVOICED" &&
@@ -211,12 +232,22 @@ export type Demand = {
   lastSale: string | null;
 };
 
-export function weeklyDemand(item: Item, sales: Sale[], customers: Customer[], coverWeeks: number, today: string): Demand {
+export function weeklyDemand(
+  item: Item,
+  sales: Sale[],
+  customers: Customer[],
+  coverWeeks: number,
+  today: string,
+): Demand {
   const types = new Map(customers.map((c) => [c.code, c.type]));
-  const real = sales.filter((s) => s.itemCode === item.code && isRealSale(s, types));
+  const real = sales.filter(
+    (s) => s.itemCode === item.code && isRealSale(s, types),
+  );
 
   const recentFrom = addDays(today, -7 * RECENT_WEEKS);
-  const recentTotal = real.filter((s) => saleDay(s) >= recentFrom && saleDay(s) < today).reduce((t, s) => t + s.qty, 0);
+  const recentTotal = real
+    .filter((s) => saleDay(s) >= recentFrom && saleDay(s) < today)
+    .reduce((t, s) => t + s.qty, 0);
   const recentAvg = recentTotal / RECENT_WEEKS;
 
   // Same weeks last year: from one year before today, as many weeks as we need to cover.
@@ -226,19 +257,30 @@ export function weeklyDemand(item: Item, sales: Sale[], customers: Customer[], c
   for (let w = 0; w < coverWeeks; w++) {
     const from = addDays(lastYearFrom, 7 * w);
     const to = addDays(from, 7);
-    weeks.push(real.filter((s) => saleDay(s) >= from && saleDay(s) < to).reduce((t, s) => t + s.qty, 0));
+    weeks.push(
+      real
+        .filter((s) => saleDay(s) >= from && saleDay(s) < to)
+        .reduce((t, s) => t + s.qty, 0),
+    );
   }
   const used = weeks.filter((q) => q > 0);
-  const lastYearAvg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 0;
+  const lastYearAvg = used.length
+    ? used.reduce((a, b) => a + b, 0) / used.length
+    : 0;
 
   // Week by week (D38): the higher of the recent average and the SAME week last year,
   // so holiday weeks keep their peak instead of being averaged away (SHR-1620 sold
   // 115 cases the week before Christmas). A zero week last year was a stockout, so it
   // uses last year's average instead.
   const stoppedNow = recentTotal === 0;
-  const byWeek = weeks.map((q) => (stoppedNow ? 0 : Math.round(Math.max(recentAvg, q > 0 ? q : lastYearAvg))));
+  const byWeek = weeks.map((q) =>
+    stoppedNow ? 0 : Math.round(Math.max(recentAvg, q > 0 ? q : lastYearAvg)),
+  );
 
-  const lastSale = real.reduce<string | null>((max, s) => (!max || saleDay(s) > max ? saleDay(s) : max), null);
+  const lastSale = real.reduce<string | null>(
+    (max, s) => (!max || saleDay(s) > max ? saleDay(s) : max),
+    null,
+  );
   const stopped = recentTotal === 0;
   return {
     recentAvg,
@@ -255,7 +297,11 @@ export function weeklyDemand(item: Item, sales: Sale[], customers: Customer[], c
 
 // Booked but not shipped (Marco's open orders), by week from today (D11).
 export type BookedLine = { shipDate: string; customer: string; qty: number };
-export function bookedOrders(item: Item, sales: Sale[], customers: Customer[]): BookedLine[] {
+export function bookedOrders(
+  item: Item,
+  sales: Sale[],
+  customers: Customer[],
+): BookedLine[] {
   const types = new Map(customers.map((c) => [c.code, c.type]));
   return sales
     .filter(
@@ -263,9 +309,15 @@ export function bookedOrders(item: Item, sales: Sale[], customers: Customer[]): 
         s.itemCode === item.code &&
         s.status === "OPEN" &&
         s.qty > 0 &&
-        !NOT_DEMAND_CUSTOMER_TYPES.includes(types.get(s.customerCode ?? "") ?? ""),
+        !NOT_DEMAND_CUSTOMER_TYPES.includes(
+          types.get(s.customerCode ?? "") ?? "",
+        ),
     )
-    .map((s) => ({ shipDate: saleDay(s), customer: s.customerName ?? s.customerCode ?? "", qty: s.qty }))
+    .map((s) => ({
+      shipDate: saleDay(s),
+      customer: s.customerName ?? s.customerCode ?? "",
+      qty: s.qty,
+    }))
     .sort((a, b) => a.shipDate.localeCompare(b.shipDate));
 }
 
@@ -284,7 +336,13 @@ export type Incoming = {
 };
 export type PhoneMatch = { handledId: number; po: string; poOrdered: string };
 
-export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks: number, today: string) {
+export function incomingFor(
+  item: Item,
+  pos: Po[],
+  handled: Handled[],
+  leadWeeks: number,
+  today: string,
+) {
   const incoming: Incoming[] = [];
   const flags: string[] = [];
 
@@ -292,7 +350,14 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
   const seen = new Set<string>();
   for (const po of pos) {
     if (po.itemCode !== item.code || po.status !== "Open") continue;
-    const key = [po.poNo, po.orderDate, po.expectedDate, po.qtyOrdered, po.qtyReceived, po.uom].join("|");
+    const key = [
+      po.poNo,
+      po.orderDate,
+      po.expectedDate,
+      po.qtyOrdered,
+      po.qtyReceived,
+      po.uom,
+    ].join("|");
     if (seen.has(key)) {
       flags.push(`${po.poNo} is listed twice in BlueTide. Counted once.`);
       continue;
@@ -317,7 +382,13 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
   const matches: PhoneMatch[] = [];
   const usedPos = new Set<string>(); // one BlueTide PO replaces at most one phone order
   for (const h of handled) {
-    if (h.itemCode !== item.code || h.kind !== "ordered" || !h.qty || !h.orderDate) continue;
+    if (
+      h.itemCode !== item.code ||
+      h.kind !== "ordered" ||
+      !h.qty ||
+      !h.orderDate
+    )
+      continue;
     const match = pos.find(
       (po) =>
         po.itemCode === item.code &&
@@ -329,7 +400,11 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
     );
     if (match) {
       usedPos.add(match.poNo);
-      matches.push({ handledId: h.id, po: match.poNo, poOrdered: match.orderDate });
+      matches.push({
+        handledId: h.id,
+        po: match.poNo,
+        poOrdered: match.orderDate,
+      });
       continue;
     }
     const estimate = addDays(h.orderDate, 7 * leadWeeks);
@@ -373,7 +448,10 @@ export function projectWeeks(
   today: string,
   lostSales = false, // true: a week we can't sell is gone, not carried forward (D39)
 ): Week[] {
-  const lots = sellable.map((l) => ({ qty: l.qty, expiry: l.expiryDate ?? "9999-12-31" }));
+  const lots = sellable.map((l) => ({
+    qty: l.qty,
+    expiry: l.expiryDate ?? "9999-12-31",
+  }));
   let short = 0; // demand we couldn't meet so far (stays negative in endStock)
   const weeks: Week[] = [];
   for (let w = 0; w < coverWeeks; w++) {
@@ -395,9 +473,13 @@ export function projectWeeks(
     }
 
     const bookedQty = booked
-      .filter((b) => (w === 0 ? b.shipDate < end : b.shipDate >= start && b.shipDate < end))
+      .filter((b) =>
+        w === 0 ? b.shipDate < end : b.shipDate >= start && b.shipDate < end,
+      )
       .reduce((t, b) => t + b.qty, 0);
-    const usual = Array.isArray(weekly) ? (weekly[w] ?? weekly.at(-1) ?? 0) : weekly;
+    const usual = Array.isArray(weekly)
+      ? (weekly[w] ?? weekly.at(-1) ?? 0)
+      : weekly;
     const planned = Math.max(usual, bookedQty);
     const startStock = lots.reduce((t, l) => t + l.qty, 0) - short;
 
@@ -411,7 +493,17 @@ export function projectWeeks(
     if (!lostSales) short += need;
 
     const left = lots.reduce((t, l) => t + l.qty, 0);
-    weeks.push({ start, startStock, usual, booked: bookedQty, planned, arriving, expiring, missed: need, endStock: left - short });
+    weeks.push({
+      start,
+      startStock,
+      usual,
+      booked: bookedQty,
+      planned,
+      arriving,
+      expiring,
+      missed: need,
+      endStock: left - short,
+    });
   }
   return weeks;
 }
@@ -420,17 +512,24 @@ export function projectWeeks(
 export function runOutDate(weeks: Week[]): string | null {
   const week = weeks.find((w) => w.endStock < 0);
   if (!week) return null;
-  const days = week.planned > 0 ? Math.floor((7 * Math.max(week.startStock, 0)) / week.planned) : 0;
+  const days =
+    week.planned > 0
+      ? Math.floor((7 * Math.max(week.startStock, 0)) / week.planned)
+      : 0;
   return addDays(week.start, Math.min(days, 6));
 }
 
 // The biggest gap at any point in the window, not just at the end. Stock can run out
 // before a PO lands and then recover (SHR-1620: out around Christmas, PO arrives Jan 25).
-export const shortBy = (weeks: Week[]) => Math.max(0, ...weeks.map((w) => -w.endStock));
+export const shortBy = (weeks: Week[]) =>
+  Math.max(0, ...weeks.map((w) => -w.endStock));
 
 // The week where that biggest gap is, so the item page can show the math up to it.
 export const worstWeek = (weeks: Week[]) =>
-  weeks.reduce((worst, w, i) => (w.endStock < weeks[worst].endStock ? i : worst), 0);
+  weeks.reduce(
+    (worst, w, i) => (w.endStock < weeks[worst].endStock ? i : worst),
+    0,
+  );
 
 // What a new order can and can't fix (D39). Sales we miss before a new order could
 // land are gone; a new order only helps from the day it lands. Run the weeks in
@@ -450,8 +549,11 @@ export type OrderPlan = {
 export function orderPlan(lost: Week[], leadWeeks: number): OrderPlan {
   const before = lost.slice(0, leadWeeks);
   const after = lost.slice(leadWeeks);
-  const total = (ws: Week[], f: (w: Week) => number) => ws.reduce((t, w) => t + f(w), 0);
-  const leftAtArrival = before.length ? Math.max(0, before[before.length - 1].endStock) : (lost[0]?.startStock ?? 0);
+  const total = (ws: Week[], f: (w: Week) => number) =>
+    ws.reduce((t, w) => t + f(w), 0);
+  const leftAtArrival = before.length
+    ? Math.max(0, before[before.length - 1].endStock)
+    : (lost[0]?.startStock ?? 0);
   return {
     missedBefore: Math.round(total(before, (w) => w.missed)),
     orderAtLeast: Math.round(total(after, (w) => w.missed)),
@@ -462,7 +564,9 @@ export function orderPlan(lost: Week[], leadWeeks: number): OrderPlan {
     expiringBefore: Math.round(total(before, (w) => w.expiring)),
     salesAfter: Math.round(total(after, (w) => w.planned)),
     arrivingAfter: Math.round(total(after, (w) => w.arriving)),
-    simple: total(after, (w) => w.expiring) === 0 && (after.at(-1)?.endStock ?? 0) === 0,
+    simple:
+      total(after, (w) => w.expiring) === 0 &&
+      (after.at(-1)?.endStock ?? 0) === 0,
   };
 }
 
@@ -476,9 +580,17 @@ export type StuckLots = {
 
 // Walk lots oldest-first at the weekly pace: how much of each lot is still unsold
 // on the day it crosses the six-month line?
-export function stuckLots(stock: Stock, weekly: number, today: string): StuckLots {
+export function stuckLots(
+  stock: Stock,
+  weekly: number,
+  today: string,
+): StuckLots {
   const line = addMonths(today, SIX_MONTH_LINE_MONTHS);
-  const result: StuckLots = { underSix: [], soonUnderSix: [], expired: stock.expired };
+  const result: StuckLots = {
+    underSix: [],
+    soonUnderSix: [],
+    expired: stock.expired,
+  };
   let soldBefore = 0; // qty of older lots that sell first
   for (const lot of stock.sellable) {
     if (lot.expiryDate && lot.expiryDate < line) {
@@ -486,7 +598,9 @@ export function stuckLots(stock: Stock, weekly: number, today: string): StuckLot
     } else if (lot.expiryDate) {
       const crossesOn = addMonths(lot.expiryDate, -SIX_MONTH_LINE_MONTHS);
       const canSell = (weekly * daysBetween(today, crossesOn)) / 7 - soldBefore;
-      const unsold = Math.round(lot.qty - Math.min(lot.qty, Math.max(0, canSell)));
+      const unsold = Math.round(
+        lot.qty - Math.min(lot.qty, Math.max(0, canSell)),
+      );
       if (unsold > 0) result.soonUnderSix.push({ ...lot, unsold, crossesOn });
     }
     soldBefore += lot.qty;
@@ -497,8 +611,16 @@ export function stuckLots(stock: Stock, weekly: number, today: string): StuckLot
 // How much will expire before it sells, at the usual weekly pace, oldest lots first (D36).
 // This is the money Dana loses if she doesn't discount: SAL-POR6 has 36 weeks of
 // stock but its lots expire Feb to Apr.
-export type ExpiresUnsold = { qty: number; value: number; lots: { lotNo: string | null; location: string; unsold: number }[] };
-export function expiresUnsold(stock: Stock, weekly: number, today: string): ExpiresUnsold {
+export type ExpiresUnsold = {
+  qty: number;
+  value: number;
+  lots: { lotNo: string | null; location: string; unsold: number }[];
+};
+export function expiresUnsold(
+  stock: Stock,
+  weekly: number,
+  today: string,
+): ExpiresUnsold {
   let soldBefore = 0;
   const result: ExpiresUnsold = { qty: 0, value: 0, lots: [] };
   for (const lot of stock.sellable) {
@@ -506,7 +628,10 @@ export function expiresUnsold(stock: Stock, weekly: number, today: string): Expi
       soldBefore += lot.qty;
       continue;
     }
-    const canSell = Math.max(0, (weekly * daysBetween(today, lot.expiryDate)) / 7 - soldBefore);
+    const canSell = Math.max(
+      0,
+      (weekly * daysBetween(today, lot.expiryDate)) / 7 - soldBefore,
+    );
     const unsold = Math.round(Math.max(0, lot.qty - canSell));
     if (unsold > 0) {
       result.qty += unsold;
@@ -565,22 +690,62 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const coverWeeks = vendor ? vendor.leadWeeks + vendor.extraWeeks : null;
 
   // Items with no known lead time (old vendor) still get sales numbers, over the recent window.
-  const demand = weeklyDemand(item, data.sales, data.customers, coverWeeks ?? RECENT_WEEKS, today);
+  const demand = weeklyDemand(
+    item,
+    data.sales,
+    data.customers,
+    coverWeeks ?? RECENT_WEEKS,
+    today,
+  );
   const booked = bookedOrders(item, data.sales, data.customers);
-  const { incoming, matches, flags: poFlags } = vendor
+  const {
+    incoming,
+    matches,
+    flags: poFlags,
+  } = vendor
     ? incomingFor(item, data.pos, data.handled, vendor.leadWeeks, today)
     : { incoming: [], matches: [], flags: [] };
   flags.push(...poFlags);
 
   const weekly = demand.weekly;
-  const onTime = incoming.filter((i) => !i.late).map((i) => ({ qty: i.qty, date: i.estimate }));
-  const late = incoming.filter((i) => i.late).map((i) => ({ qty: i.qty, date: today })); // as if here now
-  const weeks = coverWeeks ? projectWeeks(stock.sellable, onTime, demand.byWeek, booked, coverWeeks, today) : [];
+  const onTime = incoming
+    .filter((i) => !i.late)
+    .map((i) => ({ qty: i.qty, date: i.estimate }));
+  const late = incoming
+    .filter((i) => i.late)
+    .map((i) => ({ qty: i.qty, date: today })); // as if here now
+  const weeks = coverWeeks
+    ? projectWeeks(
+        stock.sellable,
+        onTime,
+        demand.byWeek,
+        booked,
+        coverWeeks,
+        today,
+      )
+    : [];
   const withLate = coverWeeks
-    ? projectWeeks(stock.sellable, [...onTime, ...late], demand.byWeek, booked, coverWeeks, today)
+    ? projectWeeks(
+        stock.sellable,
+        [...onTime, ...late],
+        demand.byWeek,
+        booked,
+        coverWeeks,
+        today,
+      )
     : [];
 
-  const lost = coverWeeks ? projectWeeks(stock.sellable, onTime, demand.byWeek, booked, coverWeeks, today, true) : [];
+  const lost = coverWeeks
+    ? projectWeeks(
+        stock.sellable,
+        onTime,
+        demand.byWeek,
+        booked,
+        coverWeeks,
+        today,
+        true,
+      )
+    : [];
   const short = shortBy(weeks);
   const shortWithLate = shortBy(withLate);
   const canOrder = !dead && !!vendor && !demand.stopped;
@@ -596,21 +761,42 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   // Harbor (D14): stock at Harbor, and far more than we need, or it stopped selling.
   const atHarbor = stock.sellable.some((l) => l.location === HARBOR);
   const weeksOfCover = weekly > 0 ? Math.round(onHand / weekly) : null; // null = not selling at all
-  const tooMuch = weeksOfCover !== null && coverWeeks !== null && weeksOfCover > coverWeeks + HARBOR_EXTRA_WEEKS;
-  const harborTooLong = atHarbor && (demand.stopped || tooMuch) ? { weeksOfCover } : null;
+  const tooMuch =
+    weeksOfCover !== null &&
+    coverWeeks !== null &&
+    weeksOfCover > coverWeeks + HARBOR_EXTRA_WEEKS;
+  const harborTooLong =
+    atHarbor && (demand.stopped || tooMuch) ? { weeksOfCover } : null;
 
   const handledNote =
-    data.handled.find((h) => h.itemCode === item.code && h.kind === "know" && daysBetween(h.handledOn, today) < HANDLED_DAYS) ??
-    null;
+    data.handled.find(
+      (h) =>
+        h.itemCode === item.code &&
+        h.kind === "know" &&
+        daysBetween(h.handledOn, today) < HANDLED_DAYS,
+    ) ?? null;
 
   const isStuck = stuckValue > 0 || harborTooLong !== null;
   // The item stays in its own tab; "handled" only moves it to the lower block (D34).
-  const status: Status = needsOrder ? "order" : dependsOnLate ? "late" : isStuck ? "stuck" : "ok";
-  const handled = handledNote !== null || incoming.some((i) => i.source === "phone") || matches.length > 0;
+  const status: Status = needsOrder
+    ? "order"
+    : dependsOnLate
+      ? "late"
+      : isStuck
+        ? "stuck"
+        : "ok";
+  const handled =
+    handledNote !== null ||
+    incoming.some((i) => i.source === "phone") ||
+    matches.length > 0;
 
   return {
     item,
-    vendorLabel: vendor ? `${vendor.name} (${vendor.region})` : item.vendorCode === "OCN" ? "OCN (old vendor)" : "None",
+    vendorLabel: vendor
+      ? `${vendor.name} (${vendor.region})`
+      : item.vendorCode === "OCN"
+        ? "OCN (old vendor)"
+        : "None",
     unit: unitName(item),
     dead,
     leadWeeks: vendor?.leadWeeks ?? null,

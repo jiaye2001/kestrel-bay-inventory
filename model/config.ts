@@ -7,12 +7,30 @@ export const TODAY = "2026-11-16";
 // Real lead times and extra stock, from Dana (kickoff call + her email reply).
 // BlueTide's own lead times are wrong (Vietnam says 56 days, Chile is blank),
 // so they are only shown for comparison.
-export const VENDORS: Record<string, { name: string; region: string; leadWeeks: number; extraWeeks: number }> = {
+export const VENDORS: Record<
+  string,
+  { name: string; region: string; leadWeeks: number; extraWeeks: number }
+> = {
   BXE: { name: "Bien Xanh", region: "Vietnam", leadWeeks: 12, extraWeeks: 2 },
   AFS: { name: "Austral Frío", region: "Chile", leadWeeks: 6, extraWeeks: 2 },
-  MNP: { name: "Maritime Northern Pack", region: "Canada", leadWeeks: 2, extraWeeks: 1 },
-  ASP: { name: "Aleutian Shore", region: "Alaska", leadWeeks: 4, extraWeeks: 1 },
-  DLC: { name: "Downeast Lobster", region: "Maine", leadWeeks: 3, extraWeeks: 1 },
+  MNP: {
+    name: "Maritime Northern Pack",
+    region: "Canada",
+    leadWeeks: 2,
+    extraWeeks: 1,
+  },
+  ASP: {
+    name: "Aleutian Shore",
+    region: "Alaska",
+    leadWeeks: 4,
+    extraWeeks: 1,
+  },
+  DLC: {
+    name: "Downeast Lobster",
+    region: "Maine",
+    leadWeeks: 3,
+    extraWeeks: 1,
+  },
 };
 
 // Stock in these locations can be sold. QA-HOLD and DAMAGED can't (D9 ①).
@@ -49,7 +67,6 @@ export const AUTO_MATCH_DAYS = 10;
 
 // Customers whose orders aren't real demand (D9): transfers between buildings, the cruise one-off.
 export const NOT_DEMAND_CUSTOMER_TYPES = ["INTERNAL", "CRUISE"];
-
 
 // Monday to-do list (D55): a gap smaller than this many days of sales isn't mentioned on the to-do list (LOB-MEAT: ~1 case).
 // The item page still shows it.

@@ -7,11 +7,17 @@ import { loadData, vendorContact } from "@/model/db";
 import { calcItem } from "@/model/calc";
 import { TODAY } from "@/model/config";
 
-export default async function ItemController({ params }: { params: Promise<{ code: string }> }) {
+export default async function ItemController({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}) {
   const { code } = await params;
   await connection(); // always fresh, so a saved phone order shows right away
   const data = await loadData();
-  const item = data.items.find((i) => i.code === decodeURIComponent(code).trim().toUpperCase());
+  const item = data.items.find(
+    (i) => i.code === decodeURIComponent(code).trim().toUpperCase(),
+  );
   if (!item) notFound();
 
   const contact = await vendorContact(item.vendorCode);

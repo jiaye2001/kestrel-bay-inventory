@@ -1,8 +1,17 @@
 // Shown while the Monday numbers load: a small boat on a wave.
 export default function BoatLoader() {
   return (
-    <div className="loader-delay flex min-h-[60vh] flex-col items-center justify-center gap-3" role="status">
-      <svg width="120" height="72" viewBox="0 0 120 72" aria-hidden="true" className="overflow-hidden">
+    <div
+      className="loader-delay flex min-h-[60vh] flex-col items-center justify-center gap-3"
+      role="status"
+    >
+      <svg
+        width="120"
+        height="72"
+        viewBox="0 0 120 72"
+        aria-hidden="true"
+        className="overflow-hidden"
+      >
         <g className="boat-bob">
           <path d="M38 40 L82 40 L74 52 L46 52 Z" fill="#13315c" />
           <rect x="58" y="16" width="3" height="24" fill="#13315c" />
@@ -18,7 +27,9 @@ export default function BoatLoader() {
           />
         </g>
       </svg>
-      <p className="text-sm text-neutral-600">Loading this week&apos;s numbers…</p>
+      <p className="text-sm text-neutral-600">
+        Loading this week&apos;s numbers…
+      </p>
     </div>
   );
 }

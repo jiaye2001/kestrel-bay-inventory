@@ -20,7 +20,10 @@ type Row = Record<string, string>;
 
 // Small CSV reader. Handles quoted fields with commas (vendors.csv addresses).
 function readCsv(file: string): Row[] {
-  const text = readFileSync(join(DATA_DIR, file), "utf8").replace(/^\uFEFF/, "");
+  const text = readFileSync(join(DATA_DIR, file), "utf8").replace(
+    /^\uFEFF/,
+    "",
+  );
   const lines: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -58,7 +61,9 @@ function readCsv(file: string): Row[] {
   }
 
   const [head, ...body] = lines;
-  return body.map((cells) => Object.fromEntries(head.map((h, i) => [h, cells[i] ?? ""])));
+  return body.map((cells) =>
+    Object.fromEntries(head.map((h, i) => [h, cells[i] ?? ""])),
+  );
 }
 
 // "COD-LOIN " and "cod-loin" are the same item.
@@ -80,16 +85,25 @@ async function insert(table: string, cols: string[], rows: unknown[][]) {
   for (let i = 0; i < rows.length; i += 500) {
     const batch = rows.slice(i, i + 500);
     const values = batch
-      .map((_, r) => `(${cols.map((_, c) => `$${r * cols.length + c + 1}`).join(", ")})`)
+      .map(
+        (_, r) =>
+          `(${cols.map((_, c) => `$${r * cols.length + c + 1}`).join(", ")})`,
+      )
       .join(", ");
-    await sql.query(`insert into ${table} (${cols.join(", ")}) values ${values}`, batch.flat());
+    await sql.query(
+      `insert into ${table} (${cols.join(", ")}) values ${values}`,
+      batch.flat(),
+    );
   }
   console.log(`  ${table}: ${rows.length} rows`);
 }
 
 async function main() {
   console.log("Creating tables (if missing)...");
-  const schema = readFileSync(join(import.meta.dirname, "..", "db", "schema.sql"), "utf8")
+  const schema = readFileSync(
+    join(import.meta.dirname, "..", "db", "schema.sql"),
+    "utf8",
+  )
     .replace(/--.*$/gm, "")
     .split(";")
     .map((s) => s.trim())
@@ -97,7 +111,9 @@ async function main() {
   for (const statement of schema) await sql.query(statement);
 
   console.log("Emptying data tables (handled is kept)...");
-  await sql.query("truncate vendors, items, customers, inventory_lots, purchase_orders, sales_lines restart identity");
+  await sql.query(
+    "truncate vendors, items, customers, inventory_lots, purchase_orders, sales_lines restart identity",
+  );
 
   console.log("Importing:");
   await insert(
@@ -127,7 +143,18 @@ async function main() {
   }
   await insert(
     "items",
-    ["code", "description", "category", "storage", "pack_size", "sell_uom", "vendor_code", "shelf_life_months", "status", "raw_codes"],
+    [
+      "code",
+      "description",
+      "category",
+      "storage",
+      "pack_size",
+      "sell_uom",
+      "vendor_code",
+      "shelf_life_months",
+      "status",
+      "raw_codes",
+    ],
     [...items.entries()].map(([c, { row: r, raw }]) => [
       c,
       r.description.trim(),
@@ -145,12 +172,28 @@ async function main() {
   await insert(
     "customers",
     ["code", "name", "type"],
-    readCsv("customers.csv").map((r) => [code(r.customer_code), r.customer_name.trim(), text(r.customer_type)]),
+    readCsv("customers.csv").map((r) => [
+      code(r.customer_code),
+      r.customer_name.trim(),
+      text(r.customer_type),
+    ]),
   );
 
   await insert(
     "inventory_lots",
-    ["snapshot_date", "item_code", "raw_item_code", "location", "lot_no", "qty", "uom", "pack_date", "expiry_date", "received_date", "unit_cost"],
+    [
+      "snapshot_date",
+      "item_code",
+      "raw_item_code",
+      "location",
+      "lot_no",
+      "qty",
+      "uom",
+      "pack_date",
+      "expiry_date",
+      "received_date",
+      "unit_cost",
+    ],
     readCsv("inventory_on_hand.csv").map((r) => [
       date(r.snapshot_date),
       code(r.item_code),
@@ -168,7 +211,20 @@ async function main() {
 
   await insert(
     "purchase_orders",
-    ["po_no", "line_no", "vendor_code", "item_code", "raw_item_code", "order_date", "expected_date", "qty_ordered", "qty_received", "uom", "unit_cost", "status"],
+    [
+      "po_no",
+      "line_no",
+      "vendor_code",
+      "item_code",
+      "raw_item_code",
+      "order_date",
+      "expected_date",
+      "qty_ordered",
+      "qty_received",
+      "uom",
+      "unit_cost",
+      "status",
+    ],
     readCsv("purchase_orders.csv").map((r) => [
       r.po_no.trim(),
       num(r.line_no),
@@ -187,7 +243,20 @@ async function main() {
 
   await insert(
     "sales_lines",
-    ["order_no", "line_no", "order_date", "ship_date", "customer_code", "customer_name", "item_code", "raw_item_code", "qty", "uom", "unit_price", "status"],
+    [
+      "order_no",
+      "line_no",
+      "order_date",
+      "ship_date",
+      "customer_code",
+      "customer_name",
+      "item_code",
+      "raw_item_code",
+      "qty",
+      "uom",
+      "unit_price",
+      "status",
+    ],
     readCsv("sales_lines.csv").map((r) => [
       r.order_no.trim(),
       num(r.line_no),

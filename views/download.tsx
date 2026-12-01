@@ -12,10 +12,16 @@ function toCsv(header: string[], rows: Cell[][]): string {
   return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
 }
 
-export default function DownloadButton(props: { file: string; header: string[]; rows: Cell[][] }) {
+export default function DownloadButton(props: {
+  file: string;
+  header: string[];
+  rows: Cell[][];
+}) {
   const download = () => {
     // The BOM at the start tells Excel the file is UTF-8 (for names like "Austral Frío").
-    const blob = new Blob(["﻿" + toCsv(props.header, props.rows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["﻿" + toCsv(props.header, props.rows)], {
+      type: "text/csv;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

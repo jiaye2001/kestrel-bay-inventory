@@ -262,7 +262,10 @@ export default function MondayScreen(props: {
 function SeeAll({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     // A quiet link, not a button: it isn't the main thing to do on this screen (D57).
-    <button onClick={onClick} className="text-base text-navy-600 hover:underline">
+    <button
+      onClick={onClick}
+      className="text-base text-navy-600 hover:underline"
+    >
       {label}
     </button>
   );
@@ -372,7 +375,9 @@ function ItemLink({
       >
         {name}
       </Link>
-      <span className="ml-2 whitespace-nowrap text-sm text-neutral-500">{code}</span>
+      <span className="ml-2 whitespace-nowrap text-sm text-neutral-500">
+        {code}
+      </span>
       {/* Green = something Dana told the app (same green as the item page). */}
       {handled && (
         <span className="mt-0.5 block w-fit rounded bg-green-50 px-1.5 py-0.5 text-sm text-green-800 ring-1 ring-green-200">
@@ -498,7 +503,10 @@ const STATUS_TAG: Record<
   AllItemRow["status"],
   { label: string; style: string }
 > = {
-  order: { label: "Runs out soon", style: "bg-red-50 text-red-800 ring-red-200" },
+  order: {
+    label: "Runs out soon",
+    style: "bg-red-50 text-red-800 ring-red-200",
+  },
   late: {
     label: "Late order",
     style: "bg-yellow-50 text-yellow-900 ring-yellow-300",

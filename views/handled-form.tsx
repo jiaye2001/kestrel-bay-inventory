@@ -14,7 +14,11 @@ const addDays = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const day = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 
 // Ask before saving when a quantity is more than this many weeks of sales (likely an extra zero).
 const BIG_ORDER_WEEKS = 26;
@@ -58,7 +62,9 @@ export default function HandledForm(props: Props) {
 }
 
 function Dialog(props: Props & { onClose: () => void }) {
-  const [kind, setKind] = useState<"ordered" | "know">(props.canOrder ? "ordered" : "know");
+  const [kind, setKind] = useState<"ordered" | "know">(
+    props.canOrder ? "ordered" : "know",
+  );
   const [qty, setQty] = useState("");
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
@@ -68,20 +74,33 @@ function Dialog(props: Props & { onClose: () => void }) {
 
   const qtyNum = Number(qty);
   const arrival = orderDate ? addDays(orderDate, props.leadWeeks * 7) : "";
-  const weeksOfSales = props.weekly > 0 && qtyNum > 0 ? Math.round(qtyNum / props.weekly) : null;
-  const bigWeeks = weeksOfSales !== null && weeksOfSales > BIG_ORDER_WEEKS ? weeksOfSales : null;
+  const weeksOfSales =
+    props.weekly > 0 && qtyNum > 0 ? Math.round(qtyNum / props.weekly) : null;
+  const bigWeeks =
+    weeksOfSales !== null && weeksOfSales > BIG_ORDER_WEEKS
+      ? weeksOfSales
+      : null;
 
   function save() {
     // Check here for a quick answer; the server checks again (app/actions.ts).
     if (kind === "ordered") {
       if (!qty || !Number.isInteger(qtyNum) || qtyNum <= 0)
-        return setError(`Enter how many ${props.unit} you ordered, as a whole number.`);
+        return setError(
+          `Enter how many ${props.unit} you ordered, as a whole number.`,
+        );
       if (!orderDate) return setError("Enter the day you ordered.");
-      if (orderDate > props.today) return setError("The order date can't be after today.");
+      if (orderDate > props.today)
+        return setError("The order date can't be after today.");
       if (bigWeeks !== null && !confirmBig) return setConfirmBig(true);
     }
     startSaving(async () => {
-      const result = await saveHandled({ itemCode: props.code, kind, qty: qtyNum, orderDate, note });
+      const result = await saveHandled({
+        itemCode: props.code,
+        kind,
+        qty: qtyNum,
+        orderDate,
+        note,
+      });
       if (result.ok) props.onClose();
       else setError(result.error);
     });
@@ -101,9 +120,13 @@ function Dialog(props: Props & { onClose: () => void }) {
         className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
       >
         <h2 id="handled-title" className="text-lg font-semibold text-navy-900">
-          {props.alreadyHandled ? `Add to ${props.code}` : `I've handled ${props.code}`}
+          {props.alreadyHandled
+            ? `Add to ${props.code}`
+            : `I've handled ${props.code}`}
         </h2>
-        <p className="mt-0.5 text-sm text-neutral-600">Tell the app something BlueTide doesn&apos;t know yet.</p>
+        <p className="mt-0.5 text-sm text-neutral-600">
+          Tell the app something BlueTide doesn&apos;t know yet.
+        </p>
 
         <fieldset className="mt-4 space-y-2">
           {props.canOrder && (
@@ -126,7 +149,10 @@ function Dialog(props: Props & { onClose: () => void }) {
           <p className="mt-4 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
             You already recorded{" "}
             {props.phoneOrders
-              .map((p) => `${p.qty.toLocaleString("en-US")} ${props.unit} on ${day(p.ordered)}`)
+              .map(
+                (p) =>
+                  `${p.qty.toLocaleString("en-US")} ${props.unit} on ${day(p.ordered)}`,
+              )
               .join(" and ")}
             . Only save if this is another, separate order.
           </p>
@@ -165,8 +191,9 @@ function Dialog(props: Props & { onClose: () => void }) {
             </label>
             {arrival && (
               <p className="col-span-2 rounded-md bg-navy-50 px-3 py-2 text-sm text-navy-900">
-                Counted as on the way, arriving around <b>{day(arrival)}</b> (ordered + {props.leadWeeks} weeks for{" "}
-                {props.vendor}). When the PO shows up in BlueTide, it replaces this one automatically.
+                Counted as on the way, arriving around <b>{day(arrival)}</b>{" "}
+                (ordered + {props.leadWeeks} weeks for {props.vendor}). When the
+                PO shows up in BlueTide, it replaces this one automatically.
               </p>
             )}
           </div>
@@ -188,8 +215,9 @@ function Dialog(props: Props & { onClose: () => void }) {
 
         {confirmBig && bigWeeks !== null && (
           <p className="mt-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
-            That&apos;s about {bigWeeks} weeks of sales ({props.weekly.toLocaleString("en-US")} {props.unit} a week). Is
-            that right? Press Save again to confirm.
+            That&apos;s about {bigWeeks} weeks of sales (
+            {props.weekly.toLocaleString("en-US")} {props.unit} a week). Is that
+            right? Press Save again to confirm.
           </p>
         )}
         {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
@@ -214,14 +242,26 @@ function Dialog(props: Props & { onClose: () => void }) {
   );
 }
 
-function Option(props: { checked: boolean; onChange: () => void; title: string; hint: string }) {
+function Option(props: {
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  hint: string;
+}) {
   return (
     <label
       className={`flex cursor-pointer gap-3 rounded-lg p-3 ring-1 transition-colors duration-300 ${
-        props.checked ? "bg-navy-50 ring-navy-600" : "ring-neutral-200 hover:bg-neutral-50"
+        props.checked
+          ? "bg-navy-50 ring-navy-600"
+          : "ring-neutral-200 hover:bg-neutral-50"
       }`}
     >
-      <input type="radio" checked={props.checked} onChange={props.onChange} className="mt-1 accent-navy-800" />
+      <input
+        type="radio"
+        checked={props.checked}
+        onChange={props.onChange}
+        className="mt-1 accent-navy-800"
+      />
       <span>
         <span className="block text-sm font-medium">{props.title}</span>
         <span className="block text-sm text-neutral-600">{props.hint}</span>

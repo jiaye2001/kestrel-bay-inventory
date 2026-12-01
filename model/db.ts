@@ -103,13 +103,17 @@ export async function rejectMatch(id: number, po: string) {
   await sql`update handled set rejected_pos = array_append(rejected_pos, ${po}) where id = ${id}`;
 }
 
-export async function itemStatus(code: string): Promise<{ status: string } | null> {
+export async function itemStatus(
+  code: string,
+): Promise<{ status: string } | null> {
   const rows = await sql`select status from items where code = ${code}`;
   return rows.length ? { status: String(rows[0].status) } : null;
 }
 
 // Phone and email for the item page, so Dana (or whoever covers for her) can call the vendor.
-export async function vendorContact(code: string | null): Promise<{ phone: string | null; email: string | null } | null> {
+export async function vendorContact(
+  code: string | null,
+): Promise<{ phone: string | null; email: string | null } | null> {
   if (!code) return null;
   const rows = await sql`select phone, email from vendors where code = ${code}`;
   if (!rows.length || (!rows[0].phone && !rows[0].email)) return null;
