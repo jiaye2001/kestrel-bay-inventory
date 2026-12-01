@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import InfoTip from "./info-tip";
-import DownloadButton from "./download";
 import {
   LOCATION_NAMES,
   SELLABLE_LOCATIONS,
@@ -259,11 +258,6 @@ export default function MondayScreen(props: {
                   {titles[view].label}
                 </span>
               </h2>
-              {view === "all" && (
-                <AllItemsDownload
-                  rows={filterItems(props.allItems, allFilter, allCategory)}
-                />
-              )}
             </div>
             {view === "order" && (
               <RunsOutTable rows={props.runsOut} INFO={INFO} />
@@ -626,7 +620,7 @@ function filterItems(
   );
 }
 
-// "Needs action first": runs out (or late) soonest, then stuck, then what Dana already
+// Sort by Status (D86, D95): runs out (or late) soonest, then stuck, then what Dana already
 // handled, then the rest; by name inside (D86, D88).
 const ACTION_RANK: Record<AllItemRow["status"], number> = {
   order: 0,
@@ -712,8 +706,9 @@ function ItemFinder(props: FinderProps) {
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {/* Phone: the box gets its own line, Sort goes under it. */}
-        <label className="min-w-0 flex-1 basis-full sm:basis-0">
+        {/* Phone: the box gets its own line, Sort goes under it. Laptop: a box sized for a
+            name, with Sort right next to it, not pushed to the far edge (D96). */}
+        <label className="w-full sm:w-[28rem]">
           <span className="sr-only">Find any item</span>
           <input
             value={props.filter}
@@ -727,7 +722,7 @@ function ItemFinder(props: FinderProps) {
           value={sort}
           onChange={setSort}
           options={[
-            { value: "action", label: "Needs action first" },
+            { value: "action", label: "Status" },
             { value: "name", label: "A–Z" },
           ]}
         />
@@ -744,7 +739,7 @@ function ItemFinder(props: FinderProps) {
         )}
       </div>
       <div
-        className="mt-2 flex flex-wrap gap-2"
+        className="mt-4 flex flex-wrap gap-2"
         role="group"
         aria-label="Categories"
       >
@@ -774,7 +769,7 @@ function ItemFinder(props: FinderProps) {
       {shown.length === 0 ? (
         <p className="mt-3 text-base text-neutral-600">No item matches.</p>
       ) : (
-        <div className="mt-3">
+        <div className="mt-5">
           <Table
             head={[
               { label: "Item" },
@@ -814,41 +809,6 @@ function StatusTag({ status }: { status: AllItemRow["status"] }) {
 // search box and the buttons say it (D86).
 function AllItemsTable(props: FinderProps) {
   return <ItemFinder {...props} />;
-}
-
-// Download for Excel on the All items title row: what the table shows right now.
-function AllItemsDownload({ rows: shown }: { rows: AllItemRow[] }) {
-  return (
-    <DownloadButton
-      file={`kestrel-bay-all-items-${TODAY}.csv`}
-      header={[
-        "Item",
-        "Name",
-        "Category",
-        "Status",
-        "On hand",
-        "Unit",
-        "Expired",
-        "On order",
-        "Outlook",
-        "Vendor",
-        "Handled",
-      ]}
-      rows={shown.map((r) => [
-        r.code,
-        r.name,
-        r.category,
-        STATUS_TAG[r.status].label,
-        r.onHand,
-        r.unit,
-        r.expired,
-        r.onOrder,
-        r.outlook,
-        r.vendor,
-        r.handled,
-      ])}
-    />
-  );
 }
 
 function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
