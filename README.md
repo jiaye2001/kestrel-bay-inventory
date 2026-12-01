@@ -10,12 +10,13 @@ A Monday-morning screen for Dana, VP Purchasing at Kestrel Bay Seafood. It answe
 
 The kickoff call's playback was the spec: one screen, real lead times, open POs counted, only sellable stock and real demand, a way to see why, and a way to tell the app what it doesn't know. Dana goes back to Excel if something doesn't make sense in a minute, so every screen leads with a conclusion and keeps the math one click away.
 
-- **Act now:** items that run short before a new order could arrive. Each row says what to do: *Order at least 98 cases*, or *No order lands in time: find a bridge*. For example, 16/20 shrimp runs out around Dec 23, its next PO lands Jan 25, and anything ordered today lands Feb 8.
-- **Late shipment:** items that are only OK if an overdue PO arrives, which Dana asked to see.
-- **Stuck with:** stock with under six months left (or that will be before it sells), expired stock, and too much stock at Harbor. The red line is what will expire unsold, e.g. ~$37,739 of the 6 oz salmon.
-- **Your notes** and **All items:** what Dana told the app, and every frozen item by category.
-- **Item page:** three key numbers, two plain sentences, *Show the math*, and every lot, sale, booked order and PO behind them.
-- **"I've handled this":** records a phone order (counted as on the way until the real PO shows up in BlueTide and replaces it) or an "I know about it" note.
+The Monday screen is a to-do list: a date, the item, and one thing to do.
+
+- **Runs out soon:** items that run short before a new order could arrive, soonest first. For example, lobster tails run out Nov 30: *Order 160 cases · find ~80 elsewhere*, because nothing ordered today lands before Dec 7. Items that are only OK if an overdue PO arrives are in the same list with a **late order** tag, which Dana asked to see.
+- **Stuck with:** stock with under six months left (or that will be before it sells), expired stock, and long stock at Harbor, by the day the loss starts. For example, *~577 cases won't sell in time* for the 6 oz salmon, with 1,050 cases sitting at Harbor.
+- **Side column:** find any item, call or email a vendor, and **Done**: what Dana already told the app.
+- **Item page:** one sentence, the next steps in time order, a chart, and every lot, sale, booked order and PO behind it under *Show the math*.
+- **"I've handled this":** records a phone order in cases or pounds (counted as on the way until the real PO shows up in BlueTide and replaces it), or "no order needed".
 
 ![Item page](docs/item-page.png)
 
@@ -29,11 +30,13 @@ The kickoff call's playback was the spec: one screen, real lead times, open POs 
 
 - Vietnam uses **12 weeks**, the safe end of Dana's range.
 - Returns are ignored: they don't reduce demand, and the product doesn't go back on the shelf.
-- Each week ahead expects the higher of the last-8-weeks average and that same week last year, so holiday peaks aren't averaged away. Weeks with booked orders plan for whichever is bigger.
+- Each week ahead expects the higher of the last-8-weeks average and that same week last year, so holiday peaks aren't averaged away. Weeks with booked orders plan for whichever is bigger. The same forecast decides how much will expire before it sells.
 - A PO arrives at its order date + real lead time. BlueTide's expected date is only shown for comparison.
-- "Act now" means stock goes below zero at any point before a new order could arrive, plus the extra weeks.
+- The app looks ahead lead time plus extra weeks, or to the last booked order if that's later (150 cases of snow crab are booked just past its 3-week window).
+- "Runs out soon" means stock goes below zero at any point in that window. A gap under one day of sales isn't put on the list.
 - Each item stays in its own unit (cases, or pounds for catch weight), rounded to whole units before the math so the sums add up.
 - Six-month line: expiry before May 16, 2027. Stock sells oldest-expiry first.
+- The Monday screen counts in cases and dates, the way Dana does. What each batch cost is on the item page, as BlueTide exports it.
 
 ## Out of scope
 
@@ -50,7 +53,7 @@ Fresh product, Marco's requests (pricing, routes, emails), login, automatic impo
 
 ## How I used AI
 
-I worked as the product owner and used Claude Code as my engineer and analyst. First I used it to understand the whole picture: what the kickoff call was really asking for, what was messy in the exports, and the options for each decision with their trade-offs. The product and design decisions were mine: what counts as stock and as demand, how the Monday screen and item page work, and what Dana sees and in what words. Claude wrote most of the code to put those decisions into practice. To check the work, I kept a log of every decision and why I made it, ran the tests, had a second AI agent recalculate the key numbers from the raw CSVs, and walked through the app on a laptop and a phone the way Dana would. When something didn't add up, I asked why, and we fixed it.
+I worked as the product owner and used Claude Code as my engineer and analyst. First I used it to understand the whole picture: what the kickoff call was really asking for, what was messy in the exports, and the options for each decision with their trade-offs. The product and design decisions were mine: what counts as stock and as demand, how the Monday screen and item page work, and what Dana sees and in what words. Claude wrote most of the code to put those decisions into practice. To check the work, I kept a log of every decision and why I made it, ran the tests, and walked through the app on a laptop and a phone the way Dana would. I also had separate AI agents, with no part in the design, walk through it as a first-time user and recalculate every number on every page from the raw CSVs. When something didn't add up, I asked why, and we fixed it.
 
 ## How it works
 
@@ -63,7 +66,7 @@ The folders follow MVC:
 ```
 app/      Controllers: load data, run the math, hand it to a view (Next.js needs this folder name)
 views/    The screens
-model/    config.ts (every rule number), calc.ts (all the math), db.ts (all the SQL)
+model/    config.ts (every rule number), calc.ts (all the math), db.ts (the app's SQL)
 db/       schema.sql
 scripts/  import.mts (loads the CSVs once), report.mts (prints the Monday numbers)
 ```
@@ -79,7 +82,7 @@ npm install
 cp .env.example .env.local     # paste your connection string into DATABASE_URL
 npm run import                 # creates the tables and loads kestrel-bay/data/*.csv
 npm run dev                    # http://localhost:3000
-npm test                       # 22 calculation tests
+npm test                       # 24 calculation tests
 ```
 
-To change a rule (lead time, extra weeks, today's date), edit `model/config.ts`. Nammu's source materials are in `kestrel-bay/` unchanged.
+To change a rule (lead time, extra weeks, today's date), edit `model/config.ts`; `npm run report` prints the Monday numbers. Nammu's source materials are in `kestrel-bay/` unchanged.
