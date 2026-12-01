@@ -19,6 +19,7 @@ export type TodoItem = {
   sub?: string; // a second, smaller part
   late?: boolean;
   harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
+  groupStart?: string; // a small heading drawn above this row, e.g. "Already expired" (D80)
 };
 
 const TILE = {
@@ -96,9 +97,17 @@ export function TodoSection(props: {
         <p className="px-5 py-4 text-base text-neutral-600">{props.empty}</p>
       ) : (
         <ul className="divide-y divide-neutral-100">
-          {props.items.map((t) => (
-            <TodoRow key={t.code} t={t} />
-          ))}
+          {props.items.map((t) => [
+            t.groupStart && (
+              <li
+                key={`${t.code}-group`}
+                className="bg-neutral-50 px-5 py-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500"
+              >
+                {t.groupStart}
+              </li>
+            ),
+            <TodoRow key={t.code} t={t} />,
+          ])}
         </ul>
       )}
       {props.footer && (

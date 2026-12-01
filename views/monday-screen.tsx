@@ -123,11 +123,11 @@ export default function MondayScreen(props: {
     note: r.note,
   }));
 
-  const titles: Record<TableView, { label: string; dot: string }> = {
-    order: { label: "Runs out soon", dot: "bg-red-600" },
-    late: { label: "Late order", dot: "bg-yellow-400" },
-    stuck: { label: "Stuck with", dot: "bg-orange-400" },
-    all: { label: "All items", dot: "bg-navy-100 ring-1 ring-navy-600" },
+  const titles: Record<TableView, { label: string }> = {
+    order: { label: "Runs out soon" },
+    late: { label: "Late order" },
+    stuck: { label: "Stuck with" },
+    all: { label: "All items" },
   };
 
   return (
@@ -210,7 +210,14 @@ export default function MondayScreen(props: {
                 title="Stuck with"
                 right="soonest loss first"
                 empty="Nothing stuck right now."
-                items={stuckShown.map(stuckTodoItem)}
+                items={stuckShown.map((r, i) => ({
+                  ...stuckTodoItem(r),
+                  groupStart:
+                    r.dateLabel === "expired" &&
+                    stuckShown[i - 1]?.dateLabel !== "expired"
+                      ? "Already expired"
+                      : undefined,
+                }))}
                 footer={
                   <SeeAll
                     onClick={() => setView("stuck")}
@@ -245,7 +252,6 @@ export default function MondayScreen(props: {
                 ← Back to Monday screen
               </button>
               <h2 className="flex items-center gap-2 text-xl font-semibold">
-                <span className={`h-3 w-3 rounded-full ${titles[view].dot}`} />
                 {titles[view].label}
               </h2>
             </div>
@@ -527,7 +533,6 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
         title,
         rows: rs.map((r) => ({
           key: r.code,
-          border: "border-red-600",
           cells: [
             <ItemLink
               key="i"
@@ -750,7 +755,6 @@ function ItemFinder(props: FinderProps) {
                   : null,
                 rows: shown.map((r) => ({
                   key: r.code,
-                  border: "border-neutral-200",
                   cells: [
                     <ItemLink
                       key="i"
@@ -869,7 +873,6 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
             title: null,
             rows: list.map((r) => ({
               key: r.code,
-              border: "border-yellow-400",
               cells: [
                 <ItemLink
                   key="i"
@@ -952,7 +955,6 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
       // Plain columns; the same sentence as the overview (D70).
       rows: rs.map((r) => ({
         key: r.code,
-        border: "border-orange-400",
         cells: [
           <span key="i">
             <ItemLink code={r.code} name={r.name} handled={r.handled} />
@@ -964,9 +966,9 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             {r.action}
           </b>,
           <span key="u">
-            <Qty n={r.underSix} unit={r.unit} color="text-orange-700" />
+            <Qty n={r.underSix} unit={r.unit} color="text-neutral-900" />
             {r.soonUnderSix > 0 && (
-              <span className="block text-sm text-orange-600">
+              <span className="block text-sm text-neutral-500">
                 +{num(r.soonUnderSix)} soon
               </span>
             )}
@@ -1087,7 +1089,7 @@ function SplitTable<T extends { handled: string | null }>(props: {
 }
 
 type Head = { label: string; info?: string };
-type TableRow = { key: string; border: string; cells: React.ReactNode[] };
+type TableRow = { key: string; cells: React.ReactNode[] };
 type TableGroup = { title: string | null; rows: TableRow[] };
 
 // One table on laptop (group titles as divider rows, so columns line up),
@@ -1139,7 +1141,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                 {r.cells.map((c, i) => (
                   <td
                     key={i}
-                    className={`px-2 py-2 align-top ${i === 0 ? `border-l-4 pl-3 ${r.border}` : ""}`}
+                    className={`px-2 py-2 align-top ${i === 0 ? "pl-3" : ""}`}
                   >
                     {c}
                   </td>
@@ -1162,7 +1164,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
               {g.rows.map((r) => (
                 <div
                   key={r.key}
-                  className={`border-l-4 ${r.border} bg-neutral-50 px-3 py-2 text-sm`}
+                  className="rounded-md bg-neutral-50 px-3 py-2 text-sm"
                 >
                   <div className="mb-1">{r.cells[0]}</div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
