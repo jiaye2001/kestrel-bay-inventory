@@ -27,7 +27,7 @@ for (const r of show("late")) {
   );
 }
 
-console.log("STUCK WITH");
+console.log("STOCK TO CLEAR");
 for (const r of show("stuck").sort((a, b) => b.stuckValue - a.stuckValue)) {
   console.log(
     `  ${r.item.code.padEnd(12)} $${r.stuckValue}  under6 ${total(r.stuck.underSix)}  soon ${total(r.stuck.soonUnderSix)}` +
