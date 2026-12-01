@@ -33,7 +33,8 @@ export default function DownloadButton(props: {
     <button
       type="button"
       onClick={download}
-      className="rounded-md px-3 py-1 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
+      // A quiet link, not a button: a convenience, not the main thing to do (D75).
+      className="text-sm text-navy-600 hover:underline"
     >
       Download for Excel
     </button>

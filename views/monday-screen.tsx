@@ -99,7 +99,7 @@ export default function MondayScreen(props: {
   };
   const [allFilter, setAllFilter] = useState("");
   const [allCategory, setAllCategory] = useState<string | null>(null);
-  // Numbers count what's still to do; handled rows sit in the lower block (D34).
+  // Numbers count what's still to do; handled rows show under Done (D34, D55).
   const todo = <T extends { handled: string | null }>(rows: T[]) =>
     rows.filter((r) => !r.handled);
   // Overview: most money expiring first, then most money stuck (D53; the full list keeps its sort options).
@@ -115,7 +115,7 @@ export default function MondayScreen(props: {
     (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"),
   );
   const lateTodo = todo(props.lateOrder);
-  // Late shipments join the run-out list, so whatever runs out first is on top (D54, D55).
+  // Late orders join the run-out list, so whatever runs out first is on top (D54, D55).
   const runOutSoon: (TodoItem & { runsOut: string | null })[] = [
     ...runsOutTodo.map((r) => ({ ...runsOutTodoItem(r), runsOut: r.runsOut })),
     ...lateTodo.map((r) => ({ ...lateTodoItem(r), runsOut: r.runsOut })),
@@ -194,12 +194,20 @@ export default function MondayScreen(props: {
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
                     <SeeAll
                       onClick={() => setView("order")}
-                      label={`Order table (${props.runsOut.length}) →`}
+                      label={seeLabel(
+                        runsOutTodo.length,
+                        "to order",
+                        "See the order table →",
+                      )}
                     />
                     {props.lateOrder.length > 0 && (
                       <SeeAll
                         onClick={() => setView("late")}
-                        label={`Late order table (${props.lateOrder.length}) →`}
+                        label={seeLabel(
+                          lateTodo.length,
+                          lateTodo.length === 1 ? "late order" : "late orders",
+                          "See the late order table →",
+                        )}
                       />
                     )}
                   </div>
@@ -213,7 +221,7 @@ export default function MondayScreen(props: {
                 footer={
                   <SeeAll
                     onClick={() => setView("stuck")}
-                    label={`${stuckRest > 0 ? `+${stuckRest} more · ` : ""}See all ${props.stuck.length} →`}
+                    label={`${stuckRest > 0 ? `+${stuckRest} more · ` : ""}${seeLabel(stuckTodo.length, "stuck", "See the table →", "See all")}`}
                   />
                 }
               />
@@ -241,7 +249,7 @@ export default function MondayScreen(props: {
                 onClick={() => setView("overview")}
                 className="rounded-md px-3 py-1.5 text-base text-navy-800 ring-1 ring-navy-600 transition-colors duration-300 hover:bg-navy-50"
               >
-                ← Back to overview
+                ← Back to Monday screen
               </button>
               <h2 className="flex items-center gap-2 text-xl font-semibold">
                 <span className={`h-3 w-3 rounded-full ${titles[view].dot}`} />
@@ -292,7 +300,7 @@ function FindItem(props: {
           onClick={props.onSeeAll}
           className="text-sm text-navy-600 hover:underline"
         >
-          See all {props.rows.length} →
+          See all {props.rows.length} items →
         </button>
       </div>
       <label className="mt-2 block">
@@ -351,6 +359,12 @@ function KeyNumber({
       </p>
     </div>
   );
+}
+
+// "See 4 to order →": the number counts only what's still to do; handled rows are under
+// Done in the table (D75).
+function seeLabel(n: number, what: string, none: string, verb = "See") {
+  return n > 0 ? `${verb} ${n} ${what} →` : none;
 }
 
 function SeeAll({ onClick, label }: { onClick: () => void; label: string }) {
@@ -554,7 +568,7 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
           ]}
         />
         <DownloadButton
-          file={`kestrel-bay-act-now-${TODAY}.csv`}
+          file={`kestrel-bay-runs-out-soon-${TODAY}.csv`}
           header={[
             "Item",
             "Name",
@@ -619,7 +633,7 @@ const STATUS_TAG: Record<
     style: "bg-neutral-100 text-neutral-700 ring-neutral-300",
   },
   old: {
-    label: "Old-system item",
+    label: "Old item",
     style: "bg-neutral-100 text-neutral-700 ring-neutral-300",
   },
 };
@@ -822,7 +836,7 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
     <>
       <TableIntro text="Only OK if an overdue order arrives. Arrival date unknown.">
         <DownloadButton
-          file={`kestrel-bay-late-shipment-${TODAY}.csv`}
+          file={`kestrel-bay-late-order-${TODAY}.csv`}
           header={[
             "Item",
             "Name",

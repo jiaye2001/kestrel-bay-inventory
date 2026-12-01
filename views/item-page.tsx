@@ -6,13 +6,14 @@ import HandledForm from "./handled-form";
 import HandledNotes from "./handled-notes";
 import InfoTip from "./info-tip";
 import {
+  type ItemResult,
   addDays,
   addMonths,
+  gapFor,
   locationName,
   parsePackSize,
-  type ItemResult,
 } from "@/model/calc";
-import { actionFor, gap, lotKey, stuckActionFor } from "./rows";
+import { actionFor, lotKey, stuckActionFor } from "./rows";
 import {
   HARBOR,
   MAX_FORECAST_WEEKS,
@@ -34,7 +35,7 @@ const STATUS = {
   },
   late: {
     label: "Late order",
-    style: "bg-amber-50 text-amber-800 ring-amber-200",
+    style: "bg-yellow-50 text-yellow-900 ring-yellow-300",
   },
   stuck: {
     label: "Stuck with",
@@ -190,7 +191,7 @@ type Story = {
 function storyFor(r: ItemResult): Story {
   const u = r.unit;
   const p = r.plan;
-  const { gapEnds, coveredBy } = gap(r);
+  const { gapEnds, coveredBy } = gapFor(r);
   const late = r.incoming
     .filter((i) => i.late)
     .sort((a, b) => b.qty - a.qty)[0];
@@ -290,14 +291,16 @@ function storyFor(r: ItemResult): Story {
     const allAtHarbor = atHarbor + expiredAtHarbor;
     const harbor =
       allAtHarbor > 0
-        ? ` ${num(allAtHarbor)} sit at Harbor, paying storage${expiredAtHarbor > 0 ? ` (${num(expiredAtHarbor)} of them expired)` : ""}.`
+        ? expiredAtHarbor === allAtHarbor
+          ? ` All ${num(allAtHarbor)} sit at Harbor, paying storage.`
+          : ` ${num(allAtHarbor)} sit at Harbor, paying storage${expiredAtHarbor > 0 ? ` (${num(expiredAtHarbor)} of them expired)` : ""}.`
         : "";
     const onOrder = sum(r.incoming.map((i) => i.qty));
     const first: StepText = {
       when: "Today",
       title: "Don't order more",
       text: r.dead
-        ? "Old-system or discontinued item."
+        ? "Old item: no longer ordered."
         : r.demand.stopped
           ? `No sales since ${r.demand.lastSale ? dayYear(r.demand.lastSale) : "the start of the data"}.`
           : `${num(r.onHand)} ${u} is ${coverText(r)}. ${onOrder > 0 ? `${num(onOrder)} more on order.` : "Nothing is on order."}`,
@@ -338,7 +341,7 @@ function storyFor(r: ItemResult): Story {
   // OK: one sentence, no steps (D37).
   return {
     headline: r.dead
-      ? "Old-system or discontinued item. The app never suggests ordering it."
+      ? "Old item. The app never suggests ordering it."
       : r.demand.stopped
         ? `No sales since ${r.demand.lastSale ? dayYear(r.demand.lastSale) : "the start of the data"}, so the app doesn't suggest ordering it.`
         : r.leadWeeks === null
@@ -576,7 +579,7 @@ function mathLines(r: ItemResult): string[] {
   if (!p || !r.earliestArrival) return [];
   const landsOn = day(r.earliestArrival);
   const endOn = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
-  const { coveredBy } = gap(r);
+  const { coveredBy } = gapFor(r);
   const lines: string[] = [];
   if (p.missedBefore > 0) {
     if (p.leftAtArrival === 0 && p.expiringBefore === 0)

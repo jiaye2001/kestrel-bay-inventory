@@ -1,13 +1,7 @@
 // View helper: turns calc.ts results into exactly what each screen shows. No new rules here:
 // only picking, sorting and wording.
-import { addDays, locationName, type ItemResult } from "@/model/calc";
-import {
-  DEAD_CODE_PREFIX,
-  HANDLED_DAYS,
-  HARBOR,
-  HIDE_GAP_UNDER_DAYS,
-  TODAY,
-} from "@/model/config";
+import { type ItemResult, addDays, gapFor, locationName } from "@/model/calc";
+import { DEAD_CODE_PREFIX, HANDLED_DAYS, HARBOR, TODAY } from "@/model/config";
 import { day, money, month, num } from "./format";
 import { itemName } from "./item-name";
 
@@ -117,35 +111,6 @@ function where(lots: { location: string; qty: number }[]): string {
     .join(" · ");
 }
 
-// When an item runs short, what ends the gap: an order already on its way that lands before
-// anything ordered today could (SHR-1620: PO-260443 on Jan 25), or else today's order (D53).
-export function gap(r: ItemResult): {
-  gapEnds: string;
-  coveredBy: { ref: string; qty: number; lands: string } | null;
-} {
-  const next = r.incoming
-    .filter(
-      (i) =>
-        !i.late &&
-        r.runsOut &&
-        i.estimate > r.runsOut &&
-        r.earliestArrival &&
-        i.estimate < r.earliestArrival,
-    )
-    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
-  const coveredBy = next
-    ? {
-        ref: next.source === "phone" ? "your phone order" : next.ref,
-        qty: Math.round(next.qty),
-        lands: next.estimate,
-      }
-    : null;
-  return {
-    gapEnds: coveredBy?.lands ?? r.earliestArrival ?? r.runsOut ?? "",
-    coveredBy,
-  };
-}
-
 // The one sentence for an item that runs short or depends on a late order. The overview,
 // the tables and the item page all use it, so an item never says two different things (D70).
 export function actionFor(r: ItemResult): {
@@ -155,9 +120,7 @@ export function actionFor(r: ItemResult): {
   const p = r.plan;
   const missed = p?.missedBefore ?? 0;
   const order = p?.orderAtLeast ?? 0;
-  const showGap =
-    missed > 0 && missed >= (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS;
-  const { coveredBy } = gap(r);
+  const { coveredBy, worthMentioning: showGap } = gapFor(r);
   if (r.status === "late") {
     const late = r.incoming
       .filter((i) => i.late)
@@ -263,10 +226,7 @@ export function handledTag(r: ItemResult): string | null {
 }
 
 function stuckNote(r: ItemResult): string | undefined {
-  if (r.dead)
-    return r.item.code.startsWith(DEAD_CODE_PREFIX)
-      ? "Old-system item"
-      : "Discontinued";
+  if (r.dead) return "Old item";
   if (r.demand.stopped)
     return r.demand.lastSale
       ? `No sales since ${month(r.demand.lastSale)}`

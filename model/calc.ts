@@ -8,6 +8,7 @@ import {
   HANDLED_DAYS,
   HARBOR,
   HARBOR_EXTRA_WEEKS,
+  HIDE_GAP_UNDER_DAYS,
   LOCATION_NAMES,
   MAX_FORECAST_WEEKS,
   NOT_DEMAND_CUSTOMER_TYPES,
@@ -878,4 +879,38 @@ export const locationName = (code: string) => LOCATION_NAMES[code] ?? code;
 
 function sum(values: number[]) {
   return values.reduce((a, b) => a + b, 0);
+}
+
+// When an item runs short, what ends the gap: an order already on its way that lands before
+// anything ordered today could (SHR-1620: PO-260443 on Jan 25), or else today's order (D53).
+export function gapFor(r: ItemResult): {
+  gapEnds: string;
+  coveredBy: { ref: string; qty: number; lands: string } | null;
+  worthMentioning: boolean; // big enough to put on the Monday to-do list (D55)
+} {
+  const next = r.incoming
+    .filter(
+      (i) =>
+        !i.late &&
+        r.runsOut &&
+        i.estimate > r.runsOut &&
+        r.earliestArrival &&
+        i.estimate < r.earliestArrival,
+    )
+    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
+  const coveredBy = next
+    ? {
+        ref: next.source === "phone" ? "your phone order" : next.ref,
+        qty: Math.round(next.qty),
+        lands: next.estimate,
+      }
+    : null;
+  const missed = r.plan?.missedBefore ?? 0;
+  return {
+    gapEnds: coveredBy?.lands ?? r.earliestArrival ?? r.runsOut ?? "",
+    coveredBy,
+    // A gap under a day of sales isn't worth a line (LOB-MEAT: ~1 case).
+    worthMentioning:
+      missed > 0 && missed >= (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS,
+  };
 }
