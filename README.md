@@ -21,11 +21,14 @@ The kickoff call's playback was the spec: one screen, real lead times, open POs 
 
 ## Key assumptions
 
-**From Dana:** lead times are Vietnam 12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Returns, transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock.
+**Given:** today is **Nov 16, 2026** (from Nammu), set once in `model/config.ts`.
+
+**From Dana:** lead times are Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock.
 
 **My own calls:**
 
-- Today is **Nov 16, 2026**, set once in `model/config.ts`.
+- Vietnam uses **12 weeks**, the safe end of Dana's range.
+- Returns are ignored: they don't reduce demand, and the product doesn't go back on the shelf.
 - Each week ahead expects the higher of the last-8-weeks average and that same week last year, so holiday peaks aren't averaged away. Weeks with booked orders plan for whichever is bigger.
 - A PO arrives at its order date + real lead time. BlueTide's expected date is only shown for comparison.
 - "Act now" means stock goes below zero at any point before a new order could arrive, plus the extra weeks.
