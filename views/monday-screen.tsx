@@ -156,86 +156,83 @@ export default function MondayScreen(props: {
       <main className="mx-auto max-w-[1440px] px-4 sm:px-6 pb-3 pt-6">
         {view === "overview" ? (
           <div key="overview" className="fade-in">
-            {/* Three numbers first, so the page has one place to start (D59). */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              <KeyNumber
-                label="To order or find today"
-                value={`${runOutSoon.length} ${runOutSoon.length === 1 ? "item" : "items"}`}
-                tone="text-red-800"
-              />
-              <KeyNumber
-                label="Stuck with"
-                value={`${stuckTodo.length} ${stuckTodo.length === 1 ? "item" : "items"}`}
-                tone="text-orange-800"
-              />
-              <KeyNumber
-                label="Done this week"
-                value={String(done.length)}
-                tone="text-navy-900"
-              />
-            </div>
-
-            {/* A to-do list: the date or money first, then one thing to do (D55).
-                Laptop: the two questions side by side, same height. Phone: one column (D56, D59). */}
-            <div className="mt-4 grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22rem]">
-              <TodoSection
-                title="Runs out soon"
-                right="soonest first"
-                empty="Nothing will run out before a new order could get here."
-                items={runOutSoon}
-                footer={
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <SeeAll
-                      onClick={() => setView("order")}
-                      label={seeLabel(
-                        runsOutTodo.length,
-                        "to order",
-                        "See the order table →",
-                      )}
-                    />
-                    {props.lateOrder.length > 0 && (
-                      <SeeAll
-                        onClick={() => setView("late")}
-                        label={seeLabel(
-                          lateTodo.length,
-                          lateTodo.length === 1 ? "late order" : "late orders",
-                          "See the late order table →",
-                        )}
-                      />
-                    )}
-                  </div>
-                }
-              />
-              <TodoSection
-                title="Stuck with"
-                right="soonest loss first"
-                empty="Nothing stuck right now."
-                items={stuckShown.map((r, i) => ({
-                  ...stuckTodoItem(r),
-                  groupStart:
-                    r.dateLabel === "expired" &&
-                    stuckShown[i - 1]?.dateLabel !== "expired"
-                      ? "Already expired"
-                      : undefined,
-                }))}
-                footer={
-                  <SeeAll
-                    onClick={() => setView("stuck")}
-                    label={`${stuckRest > 0 ? `+${stuckRest} more · ` : ""}${seeLabel(stuckTodo.length, "stuck", "See the table →", "See all")}`}
+            {/* Laptop: Dana's two questions on the left (a number each, then the list), the side
+                column on the right. Smaller screens: everything stacks (D56, D59, D81). */}
+            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <div>
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <KeyNumber
+                    label="To order or find today"
+                    value={`${runOutSoon.length} ${runOutSoon.length === 1 ? "item" : "items"}`}
+                    tone="text-red-800"
                   />
-                }
-              />
-              {/* Side column: who to call and what's already handled (D61).
-                  Wide screens: a third, narrower column. Smaller screens: below the lists. */}
-              <aside className="grid content-start gap-4 lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
+                  <KeyNumber
+                    label="Stuck with"
+                    value={`${stuckTodo.length} ${stuckTodo.length === 1 ? "item" : "items"}`}
+                    tone="text-orange-800"
+                  />
+                </div>
+                {/* A to-do list: the date first, then one thing to do (D55). */}
+                <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+                  <TodoSection
+                    title="Runs out soon"
+                    empty="Nothing will run out before a new order could get here."
+                    items={runOutSoon}
+                    footer={
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <SeeAll
+                          onClick={() => setView("order")}
+                          label={seeLabel(
+                            runsOutTodo.length,
+                            "to order",
+                            "See the order table →",
+                          )}
+                        />
+                        {props.lateOrder.length > 0 && (
+                          <SeeAll
+                            onClick={() => setView("late")}
+                            label={seeLabel(
+                              lateTodo.length,
+                              lateTodo.length === 1
+                                ? "late order"
+                                : "late orders",
+                              "See the late order table →",
+                            )}
+                          />
+                        )}
+                      </div>
+                    }
+                  />
+                  <TodoSection
+                    title="Stuck with"
+                    empty="Nothing stuck right now."
+                    items={stuckShown.map((r, i) => ({
+                      ...stuckTodoItem(r),
+                      groupStart:
+                        r.dateLabel === "expired" &&
+                        stuckShown[i - 1]?.dateLabel !== "expired"
+                          ? "Already expired"
+                          : undefined,
+                    }))}
+                    footer={
+                      <SeeAll
+                        onClick={() => setView("stuck")}
+                        label={`${stuckRest > 0 ? `+${stuckRest} more · ` : ""}${seeLabel(stuckTodo.length, "stuck", "See the table →", "See all")}`}
+                      />
+                    }
+                  />
+                </div>
+              </div>
+              {/* Side column: find an item, what's already handled, who to call (D61, D81). */}
+              <aside className="grid content-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
                 <FindItem
                   rows={props.allItems}
                   filter={allFilter}
                   setFilter={setAllFilter}
                   onSeeAll={() => setView("all")}
                 />
-                <VendorsPanel vendors={props.vendors} />
                 <DoneSection items={done} />
+                <VendorsPanel vendors={props.vendors} />
               </aside>
             </div>
           </div>

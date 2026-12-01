@@ -82,7 +82,6 @@ function TodoRow({ t }: { t: TodoItem }) {
 // One card: a title bar with a thin line under it, the rows, and links at the bottom (D59).
 export function TodoSection(props: {
   title: string;
-  right: string;
   empty: string;
   items: TodoItem[];
   footer?: React.ReactNode;
@@ -91,7 +90,6 @@ export function TodoSection(props: {
     <section className="flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-neutral-100 px-5 py-3">
         <h2 className="text-lg font-semibold text-navy-900">{props.title}</h2>
-        <span className="text-sm text-neutral-500">{props.right}</span>
       </div>
       {props.items.length === 0 ? (
         <p className="px-5 py-4 text-base text-neutral-600">{props.empty}</p>
