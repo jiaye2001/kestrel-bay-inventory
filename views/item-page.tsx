@@ -19,7 +19,7 @@ const dayYear = (iso: string) =>
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 const STATUS = {
-  order: { label: "Order now", style: "bg-red-50 text-red-800 ring-red-200" },
+  order: { label: "Act now", style: "bg-red-50 text-red-800 ring-red-200" },
   late: { label: "Depends on a late shipment", style: "bg-amber-50 text-amber-800 ring-amber-200" },
   stuck: { label: "Stuck with", style: "bg-orange-50 text-orange-800 ring-orange-200" },
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
@@ -116,11 +116,11 @@ function Detail({ r }: { r: ItemResult }) {
               <KeyNumber label="New order arrives" value={day(r.earliestArrival!)} sub="if ordered today" info={INFO.arrives} />
               <KeyNumber
                 label="Order at least"
-                value={r.plan && r.plan.orderAtLeast > 0 ? `${num(r.plan.orderAtLeast)} ${r.unit}` : "No new order"}
+                value={r.plan && r.plan.orderAtLeast > 0 ? `${num(r.plan.orderAtLeast)} ${r.unit}` : "No order needed"}
                 sub={
                   r.plan && r.plan.orderAtLeast > 0
                     ? `incl. ${r.extraWeeks} weeks extra`
-                    : "what's already coming covers it"
+                    : "nothing ordered today lands in time"
                 }
                 info={INFO.orderAtLeast}
               />
@@ -229,7 +229,7 @@ function OrderMath({ r }: { r: ItemResult }) {
             : bridge
               ? `Out from ${day(r.runsOut!)} until ${bridge.ref} lands ${day(bridge.estimate)}. `
               : ""}
-          A new order can&apos;t land in time; another supplier or moving up a PO can.
+          Nothing ordered today lands in time. Find a bridge: another supplier, or ask the vendor to move up a PO.
         </p>
       )}
       <p>

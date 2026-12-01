@@ -327,7 +327,7 @@ describe("putting it together", () => {
     expect(r.status).toBe("late");
   });
 
-  it("puts it in 'Order now' when even the late PO isn't enough", () => {
+  it("puts it in 'Act now' when even the late PO isn't enough", () => {
     const r = calcItem(shrimp, data({ sales: weeklySales(46), pos: [po({ orderDate: "2026-08-10", qtyOrdered: 100 })] }), TODAY);
     expect(r.status).toBe("order");
   });
