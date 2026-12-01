@@ -207,7 +207,7 @@ export default function MondayScreen(props: {
                 }
               />
               <TodoSection
-                title="Stuck with · discount or dump"
+                title="Stuck with"
                 right="soonest loss first"
                 empty="Nothing stuck right now."
                 items={stuckShown.map(stuckTodoItem)}
@@ -422,10 +422,11 @@ function stuckTodoItem(r: StuckRow): TodoItem {
   return {
     code: r.code,
     name: r.name,
-    tileTop: r.dateLabel,
+    // Just the date (D79): the sentence says "won't sell" or "already expired";
+    // gray marks stock that already expired, as a hint, not the only clue.
     tile: d.tile,
     tileBottom: d.tileBottom,
-    tone: "orange",
+    tone: r.dateLabel === "expired" ? "gray" : "orange",
     harbor: r.harborQty > 0 ? `${num(r.harborQty)} at Harbor` : undefined,
     action: r.short,
   };

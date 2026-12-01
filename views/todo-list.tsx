@@ -14,7 +14,7 @@ export type TodoItem = {
   tileTop?: string; // small line above, e.g. "Thu" or "loss from"
   tile: string; // "Nov 26"
   tileBottom?: string; // small line below, e.g. "2026"
-  tone: "red" | "orange";
+  tone: "red" | "orange" | "gray";
   action: string; // what to do, or (Stuck with) why
   sub?: string; // a second, smaller part
   late?: boolean;
@@ -24,6 +24,7 @@ export type TodoItem = {
 const TILE = {
   red: "bg-red-50 text-red-900",
   orange: "bg-orange-50 text-orange-900",
+  gray: "bg-neutral-100 text-neutral-600",
 };
 
 const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
