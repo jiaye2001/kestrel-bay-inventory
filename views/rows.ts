@@ -17,6 +17,7 @@ export type RunsOutRow = {
   unit: string;
   action: string; // the one sentence every screen shows for this item (D70)
   actionSub?: string;
+  detail?: string;
 };
 
 export type LateRow = {
@@ -33,6 +34,7 @@ export type LateRow = {
   estimate: string; // order date + real lead time: what decides it's late
   action: string; // the one sentence every screen shows (D70)
   actionSub?: string;
+  detail?: string;
 };
 
 export type StuckRow = {
@@ -50,7 +52,8 @@ export type StuckRow = {
   atHarbor: boolean;
   harborQty: number; // stuck stock sitting at Harbor, paying storage (D69)
   note?: string;
-  action: string; // "~625 cases ($37,739) won't sell in time": the same everywhere (D70)
+  action: string; // "~577 cases (~$34,842) won't sell in time": tables and item page (D70)
+  short: { reason: string; amount: number }; // the Monday list: reason and money apart (D76)
   dateOn: string; // the date on the tile: first batch that expires unsold, or that expired
   dateLabel: "loss from" | "expired" | "first expiry";
 };
@@ -113,9 +116,12 @@ function where(lots: { location: string; qty: number }[]): string {
 
 // The one sentence for an item that runs short or depends on a late order. The overview,
 // the tables and the item page all use it, so an item never says two different things (D70).
+// `actionSub` is a second thing to do ("find ~80 elsewhere"); `detail` is reference only
+// (a PO number), shown in the tables and on the item page but not on the Monday list (D76).
 export function actionFor(r: ItemResult): {
   action: string;
   actionSub?: string;
+  detail?: string;
 } {
   const p = r.plan;
   const missed = p?.missedBefore ?? 0;
@@ -127,7 +133,7 @@ export function actionFor(r: ItemResult): {
       .sort((a, b) => b.qty - a.qty)[0];
     return {
       action: `Call ${r.vendorName} about the late order`,
-      actionSub: late ? `${late.ref}, ${num(late.qty)} ${r.unit}` : undefined,
+      detail: late ? `${late.ref}, ${num(late.qty)} ${r.unit}` : undefined,
     };
   }
   if (order > 0)
@@ -138,7 +144,7 @@ export function actionFor(r: ItemResult): {
   if (missed > 0)
     return {
       action: `Find ~${num(missed)} ${r.unit} elsewhere`,
-      actionSub: coveredBy
+      detail: coveredBy
         ? `then ${coveredBy.ref} lands ${day(coveredBy.lands)}`
         : undefined,
     };
@@ -166,6 +172,30 @@ export function stuckActionFor(r: ItemResult): string {
   if (expired > 0)
     return `${num(expired)} ${r.unit} (${money(expiredValue)}) already expired`;
   return `${num(atHarbor)} ${r.unit} at Harbor, more than needed`;
+}
+
+// The Monday list keeps a stuck row short: the reason in words, the money on its own (D76).
+// The full sentence (stuckActionFor) is on the table and the item page.
+export function stuckShortFor(r: ItemResult): {
+  reason: string;
+  amount: number;
+} {
+  const expired = r.stuck.expired.reduce((t, l) => t + l.qty, 0);
+  const expiredValue = r.stuck.expired.reduce((t, l) => t + l.value, 0);
+  if (r.expiresUnsold.qty > 0) {
+    const reason = r.demand.stopped
+      ? `Not selling · ~${num(r.expiresUnsold.qty)} ${r.unit} will expire`
+      : expired > 0
+        ? `~${num(r.expiresUnsold.qty)} won't sell · ${num(expired)} already expired`
+        : `~${num(r.expiresUnsold.qty)} ${r.unit} won't sell in time`;
+    return { reason, amount: r.expiresUnsold.value + expiredValue };
+  }
+  if (expired > 0)
+    return {
+      reason: `${num(expired)} ${r.unit} already expired`,
+      amount: expiredValue,
+    };
+  return { reason: "More than needed at Harbor", amount: r.stuckValue };
 }
 
 // The date on a stuck item's tile: when the first batch that won't sell expires, or when
@@ -308,6 +338,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         ),
         note: stuckNote(r),
         action: stuckActionFor(r),
+        short: stuckShortFor(r),
         ...stuckDate(r),
         handled: handledTag(r),
       };

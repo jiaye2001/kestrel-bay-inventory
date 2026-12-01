@@ -102,10 +102,9 @@ export default function MondayScreen(props: {
   // Numbers count what's still to do; handled rows show under Done (D34, D55).
   const todo = <T extends { handled: string | null }>(rows: T[]) =>
     rows.filter((r) => !r.handled);
-  // Overview: most money expiring first, then most money stuck (D53; the full list keeps its sort options).
+  // Overview: the money shown on the right, biggest first (D53, D76; the full table keeps its sort options).
   const stuckTodo = [...todo(props.stuck)].sort(
-    (a, b) =>
-      b.expiresUnsold.value - a.expiresUnsold.value || b.value - a.value,
+    (a, b) => b.short.amount - a.short.amount || b.value - a.value,
   );
   const expiringValue = stuckTodo.reduce(
     (sum, r) => sum + r.expiresUnsold.value,
@@ -414,7 +413,11 @@ function dateTile(iso: string | null) {
       timeZone: "UTC",
     }),
     tile: day(iso),
-    tileBottom: String(d.getUTCFullYear()),
+    // The year only when it isn't this year, so 2027 stands out (D76).
+    tileBottom:
+      d.getUTCFullYear() === Number(TODAY.slice(0, 4))
+        ? undefined
+        : String(d.getUTCFullYear()),
   };
 }
 
@@ -430,7 +433,8 @@ function stuckTodoItem(r: StuckRow): TodoItem {
     tileBottom: d.tileBottom,
     tone: "orange",
     harbor: r.harborQty > 0 ? `${num(r.harborQty)} at Harbor` : undefined,
-    action: r.action,
+    action: r.short.reason,
+    amount: money(r.short.amount),
   };
 }
 
@@ -543,9 +547,9 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
             day(r.earliestArrival),
             <span key="s">
               <b>{r.action}</b>
-              {r.actionSub && (
+              {(r.actionSub || r.detail) && (
                 <span className="block text-sm text-neutral-600">
-                  {r.actionSub}
+                  {[r.actionSub, r.detail].filter(Boolean).join(" · ")}
                 </span>
               )}
             </span>,

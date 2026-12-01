@@ -19,6 +19,7 @@ export type TodoItem = {
   sub?: string; // a second, smaller part
   late?: boolean;
   harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
+  amount?: string; // money at stake, right-aligned so rows compare at a glance (D76)
 };
 
 const TILE = {
@@ -26,7 +27,7 @@ const TILE = {
   orange: "bg-orange-50 text-orange-900",
 };
 
-const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
+const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)_auto] gap-3";
 
 function TodoRow({ t }: { t: TodoItem }) {
   return (
@@ -37,7 +38,7 @@ function TodoRow({ t }: { t: TodoItem }) {
       >
         {/* Like a calendar page: weekday (or "loss from"), date, year (D64). */}
         <span
-          className={`rounded-lg py-1.5 text-center leading-tight ${TILE[t.tone]}`}
+          className={`flex min-h-[3.75rem] flex-col justify-center rounded-lg py-1.5 text-center leading-tight ${TILE[t.tone]}`}
         >
           {t.tileTop && (
             <span className="block text-xs font-medium uppercase tracking-wide">
@@ -71,6 +72,9 @@ function TodoRow({ t }: { t: TodoItem }) {
               <span className="font-normal text-neutral-600"> · {t.sub}</span>
             )}
           </span>
+        </span>
+        <span className="whitespace-nowrap text-right text-base font-semibold tabular-nums text-orange-900">
+          {t.amount}
         </span>
       </Link>
     </li>

@@ -195,7 +195,7 @@ function storyFor(r: ItemResult): Story {
   const late = r.incoming
     .filter((i) => i.late)
     .sort((a, b) => b.qty - a.qty)[0];
-  const { action, actionSub } = actionFor(r); // the same words as the Monday screen (D70)
+  const { action, detail } = actionFor(r); // the same words as the Monday screen (D70)
   const lands = r.earliestArrival ? day(r.earliestArrival) : "";
   const windowEnd = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
   // The window reached past lead + extra weeks to catch a booked order (D72): say which one.
@@ -242,7 +242,7 @@ function storyFor(r: ItemResult): Story {
         {
           when: "Today",
           title: action,
-          text: `${actionSub ?? late.ref}${late.blueTideDue ? `, was due ${day(late.blueTideDue)}` : ""}. Nobody knows when it lands, so the app doesn't count it.`,
+          text: `${detail ?? late.ref}${late.blueTideDue ? `, was due ${day(late.blueTideDue)}` : ""}. Nobody knows when it lands, so the app doesn't count it.`,
           tone: "plain",
         },
         ...(p && p.missedBefore > 0
