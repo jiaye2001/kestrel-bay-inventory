@@ -414,11 +414,14 @@ type FinderProps = {
   setCategory: (v: string | null) => void;
 };
 
+// category: null = nothing picked yet, ALL = the "All" button, otherwise one category.
+const ALL = "__all__";
+
 function matches(rows: AllItemRow[], filter: string, category: string | null) {
   const q = filter.trim().toUpperCase();
   return rows.filter(
     (r) =>
-      (!category || r.category === category) &&
+      (!category || category === ALL || r.category === category) &&
       (!q || r.code.includes(q) || r.name.toUpperCase().includes(q) || r.vendor.toUpperCase().includes(q)),
   );
 }
@@ -437,7 +440,7 @@ function ItemFinder(props: FinderProps & { compact?: boolean }) {
   return (
     <>
       <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Categories">
-        {cats.map(([c, n]) => {
+        {[[ALL, props.rows.length] as [string, number], ...cats].map(([c, n]) => {
           const on = props.category === c;
           return (
             <button
@@ -448,7 +451,7 @@ function ItemFinder(props: FinderProps & { compact?: boolean }) {
                 on ? "bg-navy-800 text-white ring-navy-800" : "bg-white text-navy-800 ring-neutral-300 hover:bg-navy-50"
               }`}
             >
-              {c} <span className={on ? "text-navy-100" : "text-neutral-600"}>{n}</span>
+              {c === ALL ? "All" : c} <span className={on ? "text-navy-100" : "text-neutral-600"}>{n}</span>
             </button>
           );
         })}
