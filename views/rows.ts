@@ -1,10 +1,12 @@
 // View helper: turns calc.ts results into exactly what each screen shows. No new rules here:
 // only picking, sorting and wording.
 import { addDays, type ItemResult } from "@/model/calc";
-import { HANDLED_DAYS, LOCATION_NAMES } from "@/model/config";
+import { HANDLED_DAYS, HIDE_GAP_UNDER_DAYS, LOCATION_NAMES } from "@/model/config";
+import { itemName } from "./item-name";
 
 export type OrderNowRow = {
   handled: string | null; // green tag: what Dana told the app (D34)
+  showGap: boolean; // the gap is big enough to mention on the to-do list (D55)
   code: string;
   name: string;
   vendor: string;
@@ -12,6 +14,8 @@ export type OrderNowRow = {
   earliestArrival: string;
   missedBefore: number; // sales we miss before any new order can land (D39)
   orderAtLeast: number; // least to order today so we don't run out once it lands (D39)
+  gapEnds: string; // the short stretch lasts until this day (D53)
+  coveredBy: { ref: string; qty: number; lands: string } | null; // an order already coming ends the gap
   extraWeeks: number;
   unit: string;
 };
@@ -97,6 +101,18 @@ function where(lots: { location: string; qty: number }[]): string {
     .join(" · ");
 }
 
+// When an item runs short, what ends the gap: an order already on its way that lands before
+// anything ordered today could (SHR-1620: PO-260443 on Jan 25), or else today's order (D53).
+export function gap(r: ItemResult): { gapEnds: string; coveredBy: { ref: string; qty: number; lands: string } | null } {
+  const next = r.incoming
+    .filter((i) => !i.late && r.runsOut && i.estimate > r.runsOut && r.earliestArrival && i.estimate < r.earliestArrival)
+    .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
+  const coveredBy = next
+    ? { ref: next.source === "phone" ? "your phone order" : next.ref, qty: Math.round(next.qty), lands: next.estimate }
+    : null;
+  return { gapEnds: coveredBy?.lands ?? r.earliestArrival ?? r.runsOut ?? "", coveredBy };
+}
+
 // "You ordered 300 on Nov 16" / "Handled until Nov 23" / null
 export function handledTag(r: ItemResult): string | null {
   const parts = r.incoming
@@ -119,12 +135,14 @@ export function mondayData(results: ItemResult[]): MondayData {
     .filter((r) => r.status === "order")
     .map((r) => ({
       code: r.item.code,
-      name: r.item.description,
+      name: itemName(r.item.description),
       vendor: r.vendorLabel,
       runsOut: r.runsOut,
       earliestArrival: r.earliestArrival!,
       missedBefore: r.plan?.missedBefore ?? 0,
       orderAtLeast: r.plan?.orderAtLeast ?? 0,
+      ...gap(r),
+      showGap: (r.plan?.missedBefore ?? 0) >= (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS,
       extraWeeks: r.extraWeeks ?? 0,
       unit: r.unit,
       handled: handledTag(r),
@@ -137,7 +155,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       const late = r.incoming.filter((i) => i.late).sort((a, b) => b.qty - a.qty)[0];
       return {
         code: r.item.code,
-        name: r.item.description,
+        name: itemName(r.item.description),
         vendor: r.vendorLabel,
         onHand: Math.round(r.onHand),
         unit: r.unit,
@@ -145,7 +163,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         po: late.ref,
         poQty: Math.round(late.qty),
         poDue: late.blueTideDue,
-        handled: handledTag(r),
+          handled: handledTag(r),
       };
     });
 
@@ -157,7 +175,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       const expiries = shown.map((l) => l.expiryDate).filter((d): d is string => !!d).sort();
       return {
         code: r.item.code,
-        name: r.item.description,
+        name: itemName(r.item.description),
         vendor: r.vendorLabel,
         value: r.stuckValue,
         expiresUnsold: { qty: r.expiresUnsold.qty, value: r.expiresUnsold.value },
@@ -179,7 +197,7 @@ export function mondayData(results: ItemResult[]): MondayData {
     if (r.handledNote) {
       handled.push({
         code: r.item.code,
-        name: r.item.description,
+        name: itemName(r.item.description),
         said: "I know about it",
         until: addDays(r.handledNote.handledOn, HANDLED_DAYS),
         note: r.handledNote.note,
@@ -188,7 +206,7 @@ export function mondayData(results: ItemResult[]): MondayData {
     for (const i of r.incoming.filter((x) => x.source === "phone")) {
       handled.push({
         code: r.item.code,
-        name: r.item.description,
+        name: itemName(r.item.description),
         said: `I ordered ${Math.round(i.qty).toLocaleString("en-US")} ${r.unit} on ${shortDate(i.ordered)}`,
         until: null,
         note: i.note ?? "",
@@ -198,7 +216,7 @@ export function mondayData(results: ItemResult[]): MondayData {
   const allItems: AllItemRow[] = results
     .map((r) => ({
       code: r.item.code,
-      name: r.item.description,
+      name: itemName(r.item.description),
       category: categoryLabel(r.item.category, r.item.code),
       vendor: r.vendorLabel,
       // The same status as the tabs; items that are fine but not normal get their own words.

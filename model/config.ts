@@ -49,3 +49,8 @@ export const AUTO_MATCH_DAYS = 10;
 
 // Customers whose orders aren't real demand (D9): transfers between buildings, the cruise one-off.
 export const NOT_DEMAND_CUSTOMER_TYPES = ["INTERNAL", "CRUISE"];
+
+
+// Monday to-do list (D55): a gap smaller than this many days of sales isn't mentioned on the to-do list (LOB-MEAT: ~1 case).
+// The item page still shows it.
+export const HIDE_GAP_UNDER_DAYS = 1;
