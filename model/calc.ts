@@ -580,9 +580,26 @@ export type StuckLots = {
 
 // Walk lots oldest-first at the weekly pace: how much of each lot is still unsold
 // on the day it crosses the six-month line?
+// Expected sales from today up to a date. A forecast list is read week by week (D38, D73),
+// so a lot that sells through the holidays sells faster than a flat average would say.
+// Past the end of the list, the last week's number carries on.
+export function salesUntil(
+  forecast: number | number[],
+  today: string,
+  date: string,
+): number {
+  const days = Math.max(0, daysBetween(today, date));
+  if (typeof forecast === "number") return (forecast * days) / 7;
+  const weekAt = (w: number) => forecast[w] ?? forecast.at(-1) ?? 0;
+  let total = 0;
+  const full = Math.floor(days / 7);
+  for (let w = 0; w < full; w++) total += weekAt(w);
+  return total + (weekAt(full) * (days % 7)) / 7;
+}
+
 export function stuckLots(
   stock: Stock,
-  weekly: number,
+  weekly: number | number[],
   today: string,
 ): StuckLots {
   const line = addMonths(today, SIX_MONTH_LINE_MONTHS);
@@ -597,7 +614,7 @@ export function stuckLots(
       result.underSix.push(lot);
     } else if (lot.expiryDate) {
       const crossesOn = addMonths(lot.expiryDate, -SIX_MONTH_LINE_MONTHS);
-      const canSell = (weekly * daysBetween(today, crossesOn)) / 7 - soldBefore;
+      const canSell = salesUntil(weekly, today, crossesOn) - soldBefore;
       const unsold = Math.round(
         lot.qty - Math.min(lot.qty, Math.max(0, canSell)),
       );
@@ -608,7 +625,7 @@ export function stuckLots(
   return result;
 }
 
-// How much will expire before it sells, at the usual weekly pace, oldest lots first (D36).
+// How much will expire before it sells, at the week-by-week forecast, oldest lots first (D36, D73).
 // This is the money Dana loses if she doesn't discount: SAL-POR6 has 36 weeks of
 // stock but its lots expire Feb to Apr.
 export type ExpiresUnsold = {
@@ -618,7 +635,7 @@ export type ExpiresUnsold = {
 };
 export function expiresUnsold(
   stock: Stock,
-  weekly: number,
+  weekly: number | number[],
   today: string,
 ): ExpiresUnsold {
   let soldBefore = 0;
@@ -630,7 +647,7 @@ export function expiresUnsold(
     }
     const canSell = Math.max(
       0,
-      (weekly * daysBetween(today, lot.expiryDate)) / 7 - soldBefore,
+      salesUntil(weekly, today, lot.expiryDate) - soldBefore,
     );
     const unsold = Math.round(Math.max(0, lot.qty - canSell));
     if (unsold > 0) {
@@ -687,17 +704,32 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const stock = stockFor(item, data.lots, today);
   const onHand = stock.sellable.reduce((t, l) => t + l.qty, 0);
   const flags = [...stock.flags];
+  // What we need on hand: lead time plus extra weeks (D9). Harbor compares against this (D14).
   const coverWeeks = vendor ? vendor.leadWeeks + vendor.extraWeeks : null;
+  const booked = bookedOrders(item, data.sales, data.customers);
+  // How far we look ahead (D72): that, or to the last booked order, whichever is later.
+  // Booked orders are certain demand, so one that ships just past the window still counts
+  // (CRAB-SNW5: 150 cases booked for Dec 8 and 10, window ends Dec 6).
+  const lastBooked = booked
+    .map((b) => b.shipDate)
+    .filter((d) => d >= today)
+    .at(-1);
+  const planWeeks =
+    coverWeeks === null
+      ? null
+      : Math.max(
+          coverWeeks,
+          lastBooked ? Math.floor(daysBetween(today, lastBooked) / 7) + 1 : 0,
+        );
 
   // Items with no known lead time (old vendor) still get sales numbers, over the recent window.
   const demand = weeklyDemand(
     item,
     data.sales,
     data.customers,
-    coverWeeks ?? RECENT_WEEKS,
+    planWeeks ?? RECENT_WEEKS,
     today,
   );
-  const booked = bookedOrders(item, data.sales, data.customers);
   const {
     incoming,
     matches,
@@ -714,34 +746,34 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const late = incoming
     .filter((i) => i.late)
     .map((i) => ({ qty: i.qty, date: today })); // as if here now
-  const weeks = coverWeeks
+  const weeks = planWeeks
     ? projectWeeks(
         stock.sellable,
         onTime,
         demand.byWeek,
         booked,
-        coverWeeks,
+        planWeeks,
         today,
       )
     : [];
-  const withLate = coverWeeks
+  const withLate = planWeeks
     ? projectWeeks(
         stock.sellable,
         [...onTime, ...late],
         demand.byWeek,
         booked,
-        coverWeeks,
+        planWeeks,
         today,
       )
     : [];
 
-  const lost = coverWeeks
+  const lost = planWeeks
     ? projectWeeks(
         stock.sellable,
         onTime,
         demand.byWeek,
         booked,
-        coverWeeks,
+        planWeeks,
         today,
         true,
       )
@@ -752,7 +784,27 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const needsOrder = canOrder && short > 0 && shortWithLate > 0;
   const dependsOnLate = canOrder && short > 0 && shortWithLate === 0;
 
-  const stuck = stuckLots(stock, weekly, today);
+  // Expiry uses the same week-by-week forecast as everything else (D73), reaching as far as
+  // the last lot's expiry (up to a year: that's as far back as last year's sales go).
+  const lastExpiry = stock.sellable
+    .map((l) => l.expiryDate)
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1);
+  const horizon = lastExpiry
+    ? Math.min(
+        52,
+        Math.max(1, Math.ceil(daysBetween(today, lastExpiry) / 7) + 1),
+      )
+    : 1;
+  const forecast = weeklyDemand(
+    item,
+    data.sales,
+    data.customers,
+    horizon,
+    today,
+  ).byWeek;
+  const stuck = stuckLots(stock, forecast, today);
   const stuckValue =
     sum(stuck.underSix.map((l) => l.value)) +
     sum(stuck.soonUnderSix.map((l) => (l.value * l.unsold) / l.qty)) +
@@ -820,7 +872,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     dependsOnLate,
     stuck,
     stuckValue: Math.round(stuckValue),
-    expiresUnsold: expiresUnsold(stock, weekly, today),
+    expiresUnsold: expiresUnsold(stock, forecast, today),
     harborTooLong,
     handledNote,
     handled,

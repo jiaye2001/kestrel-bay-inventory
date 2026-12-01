@@ -378,6 +378,17 @@ describe("expires before it sells (D36)", () => {
     );
     expect(expiresUnsold(stock, 0, TODAY).qty).toBe(60);
   });
+
+  it("reads a week-by-week forecast, so a busy week sells more (D73)", () => {
+    // 100 cases expiring in 1 week. Next week sells 10, the week after 70.
+    const stock = stockFor(
+      shrimp,
+      [lot({ qty: 100, expiryDate: "2026-11-23" })],
+      TODAY,
+    );
+    expect(expiresUnsold(stock, [10, 70], TODAY).qty).toBe(90); // only the first week counts
+    expect(expiresUnsold(stock, 40, TODAY).qty).toBe(60); // a flat average would say 60
+  });
 });
 
 describe("putting it together", () => {
@@ -468,6 +479,42 @@ describe("putting it together", () => {
         TODAY,
       ).needsOrder,
     ).toBe(false);
+  });
+
+  it("looks past the usual window to the last booked order (D72)", () => {
+    // Canada: 2 + 1 = 3 weeks. 100 on hand, 10 a week: OK for 3 weeks...
+    const crab = { ...shrimp, code: "CRAB-1", vendorCode: "MNP" };
+    const recent = weeklySales(10).map((s) => ({ ...s, itemCode: crab.code }));
+    const quiet = calcItem(
+      crab,
+      data({
+        items: [crab],
+        lots: [lot({ itemCode: crab.code, qty: 100 })],
+        sales: recent,
+      }),
+      TODAY,
+    );
+    expect(quiet.status).not.toBe("order");
+    expect(quiet.lostWeeks).toHaveLength(3);
+    // ...but 150 cases booked for Dec 8, in week 4, can't be filled.
+    const booked = sale({
+      itemCode: crab.code,
+      status: "OPEN",
+      shipDate: "2026-12-08",
+      qty: 150,
+    });
+    const r = calcItem(
+      crab,
+      data({
+        items: [crab],
+        lots: [lot({ itemCode: crab.code, qty: 100 })],
+        sales: [...recent, booked],
+      }),
+      TODAY,
+    );
+    expect(r.lostWeeks).toHaveLength(4);
+    expect(r.coverWeeks).toBe(3); // what we need on hand doesn't change
+    expect(r.status).toBe("order");
   });
 
   it("lists booked orders but not transfers", () => {
