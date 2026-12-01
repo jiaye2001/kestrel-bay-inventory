@@ -432,29 +432,37 @@ function WeekByWeek({ r }: { r: ItemResult }) {
       <summary className="cursor-pointer text-base font-medium text-navy-800">
         Week by week (next {weeks.length} weeks)
       </summary>
+      {/* On a phone, Booked is hidden and the first number is "We plan for", so columns don't run together. */}
       <table className="mt-3 w-full text-base">
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
-            <th className="py-1">Week of</th>
-            <th>Expected sales</th>
-            <th>Booked</th>
-            <th>We plan for</th>
-            <th>Arriving</th>
-            {anyExpiring && <th>Expiring</th>}
-            <th>Short</th>
-            <th>Stock at end of week</th>
+          <tr className="border-b border-neutral-200 text-left align-bottom text-sm text-neutral-600">
+            <th className="py-1 pr-3">Week of</th>
+            <th className="pr-3">
+              <span className="sm:hidden">We plan for</span>
+              <span className="hidden sm:inline">Expected sales</span>
+            </th>
+            <th className="hidden pr-3 sm:table-cell">Booked</th>
+            <th className="hidden pr-3 sm:table-cell">We plan for</th>
+            <th className="pr-3">Arriving</th>
+            {anyExpiring && <th className="hidden pr-3 sm:table-cell">Expiring</th>}
+            <th className="pr-3">Short</th>
+            <th>Stock left</th>
           </tr>
         </thead>
         <tbody>
           {weeks.map((w) => (
             <tr key={w.start} className="border-b border-neutral-100">
-              <td className="py-1">{day(w.start)}</td>
-              <td>{num(w.usual)}</td>
-              <td>{w.booked ? num(w.booked) : "—"}</td>
-              <td className={w.planned > w.usual ? "font-medium" : ""}>{num(w.planned)}</td>
-              <td>{w.arriving ? num(w.arriving) : "—"}</td>
-              {anyExpiring && <td>{w.expiring ? num(w.expiring) : "—"}</td>}
-              <td className={w.missed > 0 ? "font-medium text-red-700" : ""}>{w.missed > 0 ? num(w.missed) : "—"}</td>
+              <td className="whitespace-nowrap py-1 pr-3">{day(w.start)}</td>
+              {/* Phone: the planned number, so stock left adds up without the hidden columns. */}
+              <td className="pr-3">
+                <span className="sm:hidden">{num(w.planned)}</span>
+                <span className="hidden sm:inline">{num(w.usual)}</span>
+              </td>
+              <td className="hidden pr-3 sm:table-cell">{w.booked ? num(w.booked) : "—"}</td>
+              <td className={`hidden pr-3 sm:table-cell ${w.planned > w.usual ? "font-medium" : ""}`}>{num(w.planned)}</td>
+              <td className="pr-3">{w.arriving ? num(w.arriving) : "—"}</td>
+              {anyExpiring && <td className="hidden pr-3 sm:table-cell">{w.expiring ? num(w.expiring) : "—"}</td>}
+              <td className={`pr-3 ${w.missed > 0 ? "font-medium text-red-700" : ""}`}>{w.missed > 0 ? num(w.missed) : "—"}</td>
               <td>{num(w.endStock)}</td>
             </tr>
           ))}

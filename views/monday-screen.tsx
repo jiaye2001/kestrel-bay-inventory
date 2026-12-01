@@ -87,7 +87,7 @@ export default function MondayScreen(props: {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-3">
+      <main className="mx-auto max-w-7xl px-4 pb-3 pt-6">
         {view === "overview" ? (
           <div key="overview" className="tab-fade">
             <div className="grid gap-3 md:grid-cols-2">
@@ -155,7 +155,7 @@ export default function MondayScreen(props: {
                 <span className="h-2.5 w-2.5 rounded-full bg-navy-100 ring-1 ring-navy-600" />
                 All items ({props.allItems.length})
               </h2>
-              <label className="min-w-0 flex-1">
+              <label className="order-3 w-full sm:order-none sm:w-auto sm:min-w-0 sm:flex-1">
                 <span className="sr-only">Filter items</span>
                 <input
                   value={allFilter}
