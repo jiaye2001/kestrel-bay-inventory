@@ -1,5 +1,6 @@
-// All SQL lives here. Plain queries, values passed as parameters (decision D8).
-// This file only loads and saves rows; the math is in calc.ts.
+// All of the app's SQL lives here (the one-time import, scripts/import.mts, has its own).
+// Plain queries, values passed as parameters (decision D8). This file only loads and
+// saves rows; the math is in calc.ts.
 import { neon } from "@neondatabase/serverless";
 import type { Data, Handled } from "./calc";
 
@@ -12,9 +13,9 @@ export async function loadData(): Promise<Data> {
   const [items, lots, pos, sales, customers, handled] = await Promise.all([
     sql`select code, description, category, storage, pack_size, sell_uom, vendor_code, status from items`,
     sql`select snapshot_date::text, item_code, location, lot_no, qty, uom, expiry_date::text, unit_cost from inventory_lots`,
-    sql`select po_no, line_no, item_code, order_date::text, expected_date::text, qty_ordered, qty_received, uom, status
+    sql`select po_no, item_code, order_date::text, expected_date::text, qty_ordered, qty_received, uom, status
         from purchase_orders where status <> 'Cancelled'`,
-    sql`select order_no, order_date::text, ship_date::text, customer_code, customer_name, item_code, qty, unit_price, status
+    sql`select order_date::text, ship_date::text, customer_code, customer_name, item_code, qty, unit_price, status
         from sales_lines where status in ('INVOICED', 'OPEN')`,
     sql`select code, type from customers`,
     sql`select id, item_code, kind, qty, order_date::text, note, handled_on::text, rejected_pos from handled`,
@@ -42,7 +43,6 @@ export async function loadData(): Promise<Data> {
     })),
     pos: pos.map((r) => ({
       poNo: r.po_no,
-      lineNo: r.line_no,
       itemCode: r.item_code,
       orderDate: r.order_date,
       expectedDate: r.expected_date,
@@ -52,7 +52,6 @@ export async function loadData(): Promise<Data> {
       status: r.status,
     })),
     sales: sales.map((r) => ({
-      orderNo: r.order_no,
       orderDate: r.order_date,
       shipDate: r.ship_date,
       customerCode: r.customer_code,

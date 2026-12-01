@@ -1,5 +1,5 @@
 "use client";
-// "Download for Excel": saves what a tab shows as a CSV file that Excel opens directly.
+// "Download for Excel": saves what a table shows as a CSV file that Excel opens directly.
 // Dana lives in Excel; this lets her keep a copy, forward it to Walt, or print it.
 
 type Cell = string | number | null | undefined;

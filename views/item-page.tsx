@@ -12,26 +12,18 @@ import {
   parsePackSize,
   type ItemResult,
 } from "@/model/calc";
-import { actionFor, gap, stuckActionFor } from "./rows";
-import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/model/config";
+import { actionFor, gap, lotKey, stuckActionFor } from "./rows";
+import {
+  HARBOR,
+  MAX_FORECAST_WEEKS,
+  RECENT_WEEKS,
+  SIX_MONTH_LINE_MONTHS,
+  TODAY,
+} from "@/model/config";
+import { day, dayYear, longDay, money, num, telHref } from "./format";
 import { itemName } from "./item-name";
+import { WAS_DUE_TIP } from "./tips";
 
-// Whole units everywhere, so Dana can check the math on a calculator (D30).
-const num = (n: number) => Math.round(n).toLocaleString("en-US");
-const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
-const day = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-const dayYear = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const weeks = (n: number | null) => `${n} ${n === 1 ? "week" : "weeks"}`; // "1 week", not "1 weeks"
 
@@ -51,10 +43,7 @@ const STATUS = {
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
 };
 
-const INFO = {
-  wasDue:
-    "The vendor's original promised date in BlueTide. It isn't updated when a shipment slips, so the app doesn't use it for planning.",
-};
+const SIX_MONTHS = `${SIX_MONTH_LINE_MONTHS} months`; // "6 months"
 
 type Contact = { phone: string | null; email: string | null } | null;
 
@@ -82,13 +71,7 @@ export default function ItemPage({
             ← Back to Monday screen
           </Link>
           <span className="text-sm font-medium text-white">
-            {new Date(TODAY + "T00:00:00Z").toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-              timeZone: "UTC",
-            })}
+            {longDay(TODAY)}
           </span>
         </div>
       </header>
@@ -129,7 +112,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
             </span>
             {contact?.phone && (
               <a
-                href={`tel:${contact.phone.replace(/\s/g, "")}`}
+                href={telHref(contact.phone)}
                 className="text-navy-600 hover:underline"
               >
                 {contact.phone}
@@ -152,6 +135,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           lbPerCase={parsePackSize(r.item.packSize)}
           leadWeeks={r.leadWeeks ?? 0}
           vendor={r.vendorLabel}
+          vendorName={r.vendorName}
           today={TODAY}
           weekly={r.demand.weekly}
           phoneOrders={r.incoming
@@ -205,7 +189,6 @@ type Story = {
 // The one sentence and the next steps for this item, in Dana's words (D52, D53).
 function storyFor(r: ItemResult): Story {
   const u = r.unit;
-  const vendorName = r.vendorLabel.replace(/\s*\(.*\)$/, "");
   const p = r.plan;
   const { gapEnds, coveredBy } = gap(r);
   const late = r.incoming
@@ -227,7 +210,7 @@ function storyFor(r: ItemResult): Story {
       steps.push({
         when: `${dayRange(r.runsOut!, addDays(gapEnds, -1))}, before any new order lands`,
         title: `Find ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
-        text: `About ${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} of sales we can't cover. Buy from another supplier, or ask ${vendorName} to ship sooner.`,
+        text: `About ${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} of sales we can't cover. Buy from another supplier, or ask ${r.vendorName} to ship sooner.`,
         tone: "red",
       });
     }
@@ -325,7 +308,7 @@ function storyFor(r: ItemResult): Story {
         ? {
             when: "Before it expires",
             title: "Discount or dump it",
-            text: `${under > 0 ? `${num(under)} ${u} have under 6 months left` : `${num(soon)} ${u} will have under 6 months left before they sell`}, so chefs won't pay full price.${
+            text: `${under > 0 ? `${num(under)} ${u} have under ${SIX_MONTHS} left` : `${num(soon)} ${u} will have under ${SIX_MONTHS} left before they sell`}, so chefs won't pay full price.${
               r.expiresUnsold.qty > 0
                 ? ` About ${num(r.expiresUnsold.qty)} won't sell before they expire.`
                 : ""
@@ -394,7 +377,7 @@ function StockChart({ r }: { r: ItemResult }) {
   const ws = r.lostWeeks;
   const max = Math.max(1, ...ws.map((w) => w.startStock));
   const order = r.plan?.orderAtLeast ?? 0;
-  const from = order > 0 && r.plan ? r.plan.arrivalWeek : ws.length; // first "if you order" week
+  const from = firstCoveredWeek(r);
   return (
     <div className="mt-5">
       <p className="text-sm text-neutral-600">
@@ -481,14 +464,12 @@ function StockChart({ r }: { r: ItemResult }) {
   );
 }
 
-// Each batch, oldest expiry first: what sells in time and what will expire (D36).
+// Each batch, oldest expiry first (calc.ts sorts them): what sells in time and what will expire (D36).
 function LotChart({ r }: { r: ItemResult }) {
   const unsold = new Map(
-    r.expiresUnsold.lots.map((l) => [`${l.location}|${l.lotNo}`, l.unsold]),
+    r.expiresUnsold.lots.map((l) => [lotKey(l), l.unsold]),
   );
-  const lots = [...r.stock.sellable].sort((a, b) =>
-    (a.expiryDate ?? "9999").localeCompare(b.expiryDate ?? "9999"),
-  );
+  const lots = r.stock.sellable;
   const max = Math.max(1, ...lots.map((l) => l.qty));
   return (
     <div className="mt-5 space-y-3">
@@ -498,10 +479,10 @@ function LotChart({ r }: { r: ItemResult }) {
           : "Each batch. With no sales, none of it sells before it expires."}
       </p>
       {lots.map((l) => {
-        const lost = Math.round(unsold.get(`${l.location}|${l.lotNo}`) ?? 0);
+        const lost = Math.round(unsold.get(lotKey(l)) ?? 0);
         const sells = Math.round(l.qty) - lost;
         return (
-          <div key={`${l.location}|${l.lotNo}`}>
+          <div key={lotKey(l)}>
             <div className="flex justify-between text-base">
               <span>
                 {locationName(l.location)} · expires{" "}
@@ -549,6 +530,14 @@ function LotChart({ r }: { r: ItemResult }) {
   );
 }
 
+// The first week (index into lostWeeks) covered by the order Dana places today; past the
+// end when there's nothing to order. The chart and the week table grey out from here.
+function firstCoveredWeek(r: ItemResult): number {
+  return (r.plan?.orderAtLeast ?? 0) > 0 && r.plan
+    ? r.plan.arrivalWeek
+    : r.lostWeeks.length;
+}
+
 // "Dec 6" for one day, "Nov 30 – Dec 6" for a stretch.
 const dayRange = (from: string, to: string) =>
   from >= to ? day(from) : `${day(from)} – ${day(to)}`;
@@ -563,9 +552,9 @@ function okSentence(r: ItemResult): string {
     .filter((i) => !i.late)
     .sort((a, b) => a.estimate.localeCompare(b.estimate));
   const lead = weeks(r.leadWeeks);
-  const coverWeeks =
+  const weeksOnHand =
     r.demand.weekly > 0 ? r.onHand / r.demand.weekly : Infinity;
-  if (coming.length && coverWeeks < (r.leadWeeks ?? 0)) {
+  if (coming.length && weeksOnHand < (r.leadWeeks ?? 0)) {
     const total = sum(coming.map((i) => i.qty));
     return `No need to order. ${num(r.onHand)} ${r.unit} on hand plus ${num(total)} on the way (next lands ${day(coming[0].estimate)}) cover the next ${weeks(r.coverWeeks)}.`;
   }
@@ -576,7 +565,8 @@ function okSentence(r: ItemResult): string {
 function coverText(r: ItemResult): string {
   const weeks =
     r.demand.weekly > 0 ? Math.round(r.onHand / r.demand.weekly) : null;
-  if (weeks === null || weeks > 52) return "more than a year of sales";
+  if (weeks === null || weeks > MAX_FORECAST_WEEKS)
+    return "more than a year of sales";
   return `about ${weeks} ${weeks === 1 ? "week" : "weeks"} of sales`;
 }
 
@@ -613,18 +603,23 @@ function lotTag(expiry: string | null, soon: Map<string, string>, key: string) {
   if (!expiry) return null;
   if (expiry < TODAY) return <Tag tone="gray">Expired</Tag>;
   if (expiry < addMonths(TODAY, SIX_MONTH_LINE_MONTHS))
-    return <Tag tone="dark">Under 6 months</Tag>;
+    return <Tag tone="dark">Under {SIX_MONTHS}</Tag>;
   const crosses = soon.get(key);
-  if (crosses) return <Tag tone="light">Under 6 months by {day(crosses)}</Tag>;
+  if (crosses)
+    return (
+      <Tag tone="light">
+        Under {SIX_MONTHS} by {day(crosses)}
+      </Tag>
+    );
   return null;
 }
 
 function WhatWeHave({ r }: { r: ItemResult }) {
   const soon = new Map(
-    r.stuck.soonUnderSix.map((l) => [`${l.location}|${l.lotNo}`, l.crossesOn]),
+    r.stuck.soonUnderSix.map((l) => [lotKey(l), l.crossesOn]),
   );
   const unsold = new Map(
-    r.expiresUnsold.lots.map((l) => [`${l.location}|${l.lotNo}`, l.unsold]),
+    r.expiresUnsold.lots.map((l) => [lotKey(l), l.unsold]),
   );
   // Case items with a readable pack size also show pounds, for checking (no unit switch: D36).
   const lbPerCase = r.unit === "cases" ? parsePackSize(r.item.packSize) : null;
@@ -678,11 +673,11 @@ function WhatWeHave({ r }: { r: ItemResult }) {
                 {l.expiryDate ? dayYear(l.expiryDate) : "—"}
               </span>
               <span className="block">
-                {lotTag(l.expiryDate, soon, `${l.location}|${l.lotNo}`)}
+                {lotTag(l.expiryDate, soon, lotKey(l))}
               </span>
-              {unsold.get(`${l.location}|${l.lotNo}`) && (
+              {unsold.get(lotKey(l)) && (
                 <span className="mt-1 block text-sm text-red-700">
-                  ~{num(unsold.get(`${l.location}|${l.lotNo}`)!)} expire unsold
+                  ~{num(unsold.get(lotKey(l))!)} expire unsold
                 </span>
               )}
             </span>,
@@ -736,7 +731,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
       {/* The two inputs, then the numbers we actually plan with, week by week (D38, D70). */}
       <ul className="space-y-1 text-sm">
         <li className="flex justify-between">
-          <span>Last 8 weeks</span>
+          <span>Last {RECENT_WEEKS} weeks</span>
           <span>{num(d.recentAvg)} a week</span>
         </li>
         <li className="flex justify-between">
@@ -750,7 +745,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
         </li>
         {!d.stopped && planned.length > 0 && (
           <li className="pt-1 text-neutral-700">
-            Each week we plan for the higher of the two:{" "}
+            Each week we expect the higher of the two:{" "}
             <span className="font-medium text-navy-900">
               {planned.slice(0, 8).map(num).join(", ")}
               {planned.length > 8 ? ", …" : ""}
@@ -760,7 +755,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
       </ul>
       {d.stopped && (
         <p className="mt-1 text-sm text-neutral-600">
-          No sales in the last 8 weeks
+          No sales in the last {RECENT_WEEKS} weeks
           {d.lastSale ? ` (last sale ${dayYear(d.lastSale)})` : ""}.
         </p>
       )}
@@ -847,7 +842,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
               {p.blueTideDue && (
                 <li className="inline-flex items-center gap-1">
                   BlueTide date: {dayYear(p.blueTideDue)}
-                  <InfoTip text={INFO.wasDue} alignRight />
+                  <InfoTip text={WAS_DUE_TIP} alignRight />
                 </li>
               )}
             </ul>
@@ -868,33 +863,27 @@ function WhatsComing({ r }: { r: ItemResult }) {
 function WeekByWeek({ r }: { r: ItemResult }) {
   const weeks = r.lostWeeks;
   const anyExpiring = weeks.some((w) => w.expiring > 0);
-  const from =
-    (r.plan?.orderAtLeast ?? 0) > 0 && r.plan
-      ? r.plan.arrivalWeek
-      : weeks.length;
+  const from = firstCoveredWeek(r);
+  const math = mathLines(r);
   return (
     <Card
       title="Show the math"
       total={`Week by week, next ${weeks.length} weeks`}
     >
-      {mathLines(r).length > 0 && (
+      {math.length > 0 && (
         <ul className="mb-2 list-disc space-y-1 pl-5 text-base text-neutral-800">
-          {mathLines(r).map((l) => (
+          {math.map((l) => (
             <li key={l}>{l}</li>
           ))}
         </ul>
       )}
-      {/* On a phone, Booked is hidden and the first number is "We plan for", so columns don't run together. */}
+      {/* One sales column (D74): what we plan for, which is the forecast, or the booked orders
+          when they're bigger. The forecast itself is under "What we sell". */}
       <table className="w-full text-base">
         <thead>
           <tr className="border-b border-neutral-200 text-left align-bottom text-sm text-neutral-600">
             <th className="py-1 pr-3">Week of</th>
-            <th className="pr-3">
-              <span className="sm:hidden">We plan for</span>
-              <span className="hidden sm:inline">Expected sales</span>
-            </th>
-            <th className="hidden pr-3 sm:table-cell">Booked</th>
-            <th className="hidden pr-3 sm:table-cell">We plan for</th>
+            <th className="pr-3">We plan for</th>
             <th className="pr-3">Arriving</th>
             {anyExpiring && (
               <th className="hidden pr-3 sm:table-cell">Expiring</th>
@@ -910,18 +899,13 @@ function WeekByWeek({ r }: { r: ItemResult }) {
               className={`border-b border-neutral-100 ${i >= from ? "text-neutral-500" : ""}`}
             >
               <td className="whitespace-nowrap py-1 pr-3">{day(w.start)}</td>
-              {/* Phone: the planned number, so stock left adds up without the hidden columns. */}
               <td className="pr-3">
-                <span className="sm:hidden">{num(w.planned)}</span>
-                <span className="hidden sm:inline">{num(w.usual)}</span>
-              </td>
-              <td className="hidden pr-3 sm:table-cell">
-                {w.booked ? num(w.booked) : "—"}
-              </td>
-              <td
-                className={`hidden pr-3 sm:table-cell ${w.planned > w.usual ? "font-medium" : ""}`}
-              >
-                {num(w.planned)}
+                <span className={w.planned > w.usual ? "font-semibold" : ""}>
+                  {num(w.planned)}
+                </span>
+                {w.planned > w.usual && (
+                  <span className="ml-1.5 text-sm text-navy-600">booked</span>
+                )}
               </td>
               <td className="pr-3">{w.arriving ? num(w.arriving) : "—"}</td>
               {anyExpiring && (
@@ -948,8 +932,8 @@ function WeekByWeek({ r }: { r: ItemResult }) {
         </tbody>
       </table>
       <p className="mt-2 text-sm text-neutral-600">
-        Expected sales use the higher of the last 8 weeks and the same week last
-        year. We plan for the bigger of that and booked orders.
+        We plan for our expected sales, or the booked orders when they&apos;re
+        bigger (marked &ldquo;booked&rdquo;), so nothing is counted twice.
         &ldquo;Short&rdquo; is sales we&apos;d miss that week.
       </p>
     </Card>

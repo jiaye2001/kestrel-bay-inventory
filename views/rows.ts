@@ -1,18 +1,18 @@
 // View helper: turns calc.ts results into exactly what each screen shows. No new rules here:
 // only picking, sorting and wording.
-import { addDays, type ItemResult } from "@/model/calc";
+import { addDays, locationName, type ItemResult } from "@/model/calc";
 import {
+  DEAD_CODE_PREFIX,
   HANDLED_DAYS,
   HARBOR,
   HIDE_GAP_UNDER_DAYS,
-  LOCATION_NAMES,
   TODAY,
 } from "@/model/config";
+import { day, money, month, num } from "./format";
 import { itemName } from "./item-name";
 
-export type OrderNowRow = {
+export type RunsOutRow = {
   handled: string | null; // green tag: what Dana told the app (D34)
-  showGap: boolean; // the gap is big enough to mention on the to-do list (D55)
   code: string;
   name: string;
   vendor: string;
@@ -20,9 +20,6 @@ export type OrderNowRow = {
   earliestArrival: string;
   missedBefore: number; // sales we miss before any new order can land (D39)
   orderAtLeast: number; // least to order today so we don't run out once it lands (D39)
-  gapEnds: string; // the short stretch lasts until this day (D53)
-  coveredBy: { ref: string; qty: number; lands: string } | null; // an order already coming ends the gap
-  extraWeeks: number;
   unit: string;
   action: string; // the one sentence every screen shows for this item (D70)
   actionSub?: string;
@@ -55,7 +52,6 @@ export type StuckRow = {
   soonUnderSix: number;
   expired: number;
   unit: string;
-  firstExpiry: string;
   where: string;
   atHarbor: boolean;
   harborQty: number; // stuck stock sitting at Harbor, paying storage (D69)
@@ -68,8 +64,8 @@ export type StuckRow = {
 export type HandledRow = {
   code: string;
   name: string;
-  said: string; // "I ordered 600 cases on Nov 12" / "I know about it"
-  until: string | null; // when "I know about it" ends; null for phone orders
+  said: string; // "I ordered 600 cases on Nov 12" / "No order needed"
+  until: string | null; // when "No order needed" ends; null for phone orders
   note: string;
 };
 
@@ -79,12 +75,12 @@ export function categoryLabel(
   raw: string | null | undefined,
   code: string,
 ): string {
-  if (code.startsWith("ZZ-")) return "Old items";
+  if (code.startsWith(DEAD_CODE_PREFIX)) return "Old items";
   const s = (raw ?? "").trim().toLowerCase();
   return s ? s[0].toUpperCase() + s.slice(1) : "Other";
 }
 
-// One row per frozen item, for the All items tab (D43).
+// One row per frozen item, for search and the All items table (D43, D65).
 export type AllItemRow = {
   code: string;
   name: string;
@@ -99,24 +95,16 @@ export type AllItemRow = {
 };
 
 export type MondayData = {
-  orderNow: OrderNowRow[];
-  lateShipment: LateRow[];
+  runsOut: RunsOutRow[];
+  lateOrder: LateRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
   allItems: AllItemRow[];
 };
 
-const month = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "long",
-    timeZone: "UTC",
-  });
-export const shortDate = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+// Lots are told apart by where they are and their lot number.
+export const lotKey = (l: { location: string; lotNo: string | null }) =>
+  `${l.location}|${l.lotNo}`;
 
 // "Harbor 1,050 · New Bedford 300"
 function where(lots: { location: string; qty: number }[]): string {
@@ -125,10 +113,7 @@ function where(lots: { location: string; qty: number }[]): string {
     byPlace.set(l.location, (byPlace.get(l.location) ?? 0) + l.qty);
   return [...byPlace.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(
-      ([loc, qty]) =>
-        `${LOCATION_NAMES[loc] ?? loc} ${Math.round(qty).toLocaleString("en-US")}`,
-    )
+    .map(([loc, qty]) => `${locationName(loc)} ${num(qty)}`)
     .join(" · ");
 }
 
@@ -161,9 +146,6 @@ export function gap(r: ItemResult): {
   };
 }
 
-const n = (x: number) => Math.round(x).toLocaleString("en-US");
-const usd = (x: number) => "$" + n(x);
-
 // The one sentence for an item that runs short or depends on a late order. The overview,
 // the tables and the item page all use it, so an item never says two different things (D70).
 export function actionFor(r: ItemResult): {
@@ -180,22 +162,21 @@ export function actionFor(r: ItemResult): {
     const late = r.incoming
       .filter((i) => i.late)
       .sort((a, b) => b.qty - a.qty)[0];
-    const vendor = r.vendorLabel.replace(/\s*\(.*\)$/, "");
     return {
-      action: `Call ${vendor} about the late order`,
-      actionSub: late ? `${late.ref}, ${n(late.qty)} ${r.unit}` : undefined,
+      action: `Call ${r.vendorName} about the late order`,
+      actionSub: late ? `${late.ref}, ${num(late.qty)} ${r.unit}` : undefined,
     };
   }
   if (order > 0)
     return {
-      action: `Order ${n(order)} ${r.unit}`,
-      actionSub: showGap ? `find ~${n(missed)} elsewhere` : undefined,
+      action: `Order ${num(order)} ${r.unit}`,
+      actionSub: showGap ? `find ~${num(missed)} elsewhere` : undefined,
     };
   if (missed > 0)
     return {
-      action: `Find ~${n(missed)} ${r.unit} elsewhere`,
+      action: `Find ~${num(missed)} ${r.unit} elsewhere`,
       actionSub: coveredBy
-        ? `then ${coveredBy.ref} lands ${shortDate(coveredBy.lands)}`
+        ? `then ${coveredBy.ref} lands ${day(coveredBy.lands)}`
         : undefined,
     };
   return { action: "Nothing to order" };
@@ -209,19 +190,19 @@ export function stuckActionFor(r: ItemResult): string {
     .filter((l) => l.location === HARBOR)
     .reduce((t, l) => t + l.qty, 0);
   if (r.expiresUnsold.qty > 0) {
-    const what = `~${n(r.expiresUnsold.qty)} ${r.unit} (~${usd(r.expiresUnsold.value)})`;
+    const what = `~${num(r.expiresUnsold.qty)} ${r.unit} (~${money(r.expiresUnsold.value)})`;
     // Stock that already expired is part of the same problem, so it goes in the same sentence.
     const plus =
       expired > 0
-        ? `, and ${n(expired)} (${usd(expiredValue)}) already expired`
+        ? `, and ${num(expired)} (${money(expiredValue)}) already expired`
         : "";
     return r.demand.stopped && r.demand.lastSale
       ? `No sales since ${month(r.demand.lastSale)}: ${what} will expire${plus}`
       : `${what} won't sell in time${plus}`;
   }
   if (expired > 0)
-    return `${n(expired)} ${r.unit} (${usd(expiredValue)}) already expired`;
-  return `${n(atHarbor)} ${r.unit} at Harbor, more than needed`;
+    return `${num(expired)} ${r.unit} (${money(expiredValue)}) already expired`;
+  return `${num(atHarbor)} ${r.unit} at Harbor, more than needed`;
 }
 
 // The date on a stuck item's tile: when the first batch that won't sell expires, or when
@@ -230,11 +211,9 @@ function stuckDate(r: ItemResult): {
   dateOn: string;
   dateLabel: "loss from" | "expired" | "first expiry";
 } {
-  const unsold = new Set(
-    r.expiresUnsold.lots.map((l) => `${l.location}|${l.lotNo}`),
-  );
+  const unsold = new Set(r.expiresUnsold.lots.map(lotKey));
   const unsoldDates = r.stock.sellable
-    .filter((l) => unsold.has(`${l.location}|${l.lotNo}`) && l.expiryDate)
+    .filter((l) => unsold.has(lotKey(l)) && l.expiryDate)
     .map((l) => l.expiryDate!)
     .sort();
   if (unsoldDates.length)
@@ -261,9 +240,9 @@ function stuckDate(r: ItemResult): {
 function outlookFor(r: ItemResult): string {
   if (r.dead) return "Old item";
   if (r.demand.stopped) return "Not selling";
-  if (r.runsOut) return `Runs out ${shortDate(r.runsOut)}`;
+  if (r.runsOut) return `Runs out ${day(r.runsOut)}`;
   if (r.lostWeeks.length)
-    return `Lasts past ${shortDate(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
+    return `Lasts past ${day(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
   return "—";
 }
 
@@ -271,24 +250,23 @@ function outlookFor(r: ItemResult): string {
 export function handledTag(r: ItemResult): string | null {
   const parts = r.incoming
     .filter((i) => i.source === "phone")
-    .map(
-      (i) =>
-        `You ordered ${Math.round(i.qty).toLocaleString("en-US")} on ${shortDate(i.ordered)}`,
-    );
+    .map((i) => `You ordered ${num(i.qty)} on ${day(i.ordered)}`);
   if (r.matches.length)
     parts.push(
       `Your order is in BlueTide as ${r.matches.map((m) => m.po).join(", ")}`,
     );
   if (r.handledNote)
     parts.push(
-      `Handled until ${shortDate(addDays(r.handledNote.handledOn, HANDLED_DAYS))}`,
+      `Handled until ${day(addDays(r.handledNote.handledOn, HANDLED_DAYS))}`,
     );
   return parts.length ? parts.join(" · ") : null;
 }
 
 function stuckNote(r: ItemResult): string | undefined {
   if (r.dead)
-    return r.item.code.startsWith("ZZ-") ? "Old-system item" : "Discontinued";
+    return r.item.code.startsWith(DEAD_CODE_PREFIX)
+      ? "Old-system item"
+      : "Discontinued";
   if (r.demand.stopped)
     return r.demand.lastSale
       ? `No sales since ${month(r.demand.lastSale)}`
@@ -299,7 +277,7 @@ function stuckNote(r: ItemResult): string | undefined {
 }
 
 export function mondayData(results: ItemResult[]): MondayData {
-  const orderNow = results
+  const runsOut = results
     .filter((r) => r.status === "order")
     .map((r) => ({
       code: r.item.code,
@@ -309,18 +287,13 @@ export function mondayData(results: ItemResult[]): MondayData {
       earliestArrival: r.earliestArrival!,
       missedBefore: r.plan?.missedBefore ?? 0,
       orderAtLeast: r.plan?.orderAtLeast ?? 0,
-      ...gap(r),
-      showGap:
-        (r.plan?.missedBefore ?? 0) >=
-        (r.demand.weekly / 7) * HIDE_GAP_UNDER_DAYS,
-      extraWeeks: r.extraWeeks ?? 0,
       unit: r.unit,
       ...actionFor(r),
       handled: handledTag(r),
     }))
     .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21
 
-  const lateShipment = results
+  const lateOrder = results
     .filter((r) => r.status === "late")
     .map((r) => {
       const late = r.incoming
@@ -351,10 +324,6 @@ export function mondayData(results: ItemResult[]): MondayData {
         ...r.stuck.expired,
       ];
       const shown = lots.length ? lots : r.stock.sellable; // Harbor-only: show what's at Harbor
-      const expiries = shown
-        .map((l) => l.expiryDate)
-        .filter((d): d is string => !!d)
-        .sort();
       return {
         code: r.item.code,
         name: itemName(r.item.description),
@@ -370,7 +339,6 @@ export function mondayData(results: ItemResult[]): MondayData {
         ),
         expired: Math.round(r.stuck.expired.reduce((t, l) => t + l.qty, 0)),
         unit: r.unit,
-        firstExpiry: expiries[0] ?? "9999-12-31",
         where: where(shown),
         atHarbor: shown.some((l) => l.location === HARBOR),
         harborQty: Math.round(
@@ -401,7 +369,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       handled.push({
         code: r.item.code,
         name: itemName(r.item.description),
-        said: `I ordered ${Math.round(i.qty).toLocaleString("en-US")} ${r.unit} on ${shortDate(i.ordered)}`,
+        said: `I ordered ${num(i.qty)} ${r.unit} on ${day(i.ordered)}`,
         until: null,
         note: i.note ?? "",
       });
@@ -413,7 +381,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       name: itemName(r.item.description),
       category: categoryLabel(r.item.category, r.item.code),
       vendor: r.vendorLabel,
-      // The same status as the tabs; items that are fine but not normal get their own words.
+      // The same status as the Monday screen; items that are fine but not normal get their own words.
       status:
         r.status !== "ok"
           ? r.status
@@ -430,5 +398,5 @@ export function mondayData(results: ItemResult[]): MondayData {
     }))
     .sort((a, b) => a.code.localeCompare(b.code));
 
-  return { orderNow, lateShipment, stuck, handled, allItems };
+  return { runsOut, lateOrder, stuck, handled, allItems };
 }

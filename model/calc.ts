@@ -9,6 +9,7 @@ import {
   HARBOR,
   HARBOR_EXTRA_WEEKS,
   LOCATION_NAMES,
+  MAX_FORECAST_WEEKS,
   NOT_DEMAND_CUSTOMER_TYPES,
   RECENT_WEEKS,
   SELLABLE_LOCATIONS,
@@ -40,7 +41,6 @@ export type Lot = {
 };
 export type Po = {
   poNo: string;
-  lineNo: number;
   itemCode: string;
   orderDate: string;
   expectedDate: string | null;
@@ -50,7 +50,6 @@ export type Po = {
   status: string;
 };
 export type Sale = {
-  orderNo: string;
   orderDate: string;
   shipDate: string | null;
   customerCode: string | null;
@@ -102,7 +101,7 @@ export function addMonths(iso: string, months: number): string {
 // ---------- Items and units (D9) ----------
 
 export const isFrozen = (item: Item) => item.storage === "FROZEN";
-export const isDead = (item: Item) =>
+export const isDead = (item: Pick<Item, "code" | "status">) =>
   item.code.startsWith(DEAD_CODE_PREFIX) ||
   !ACTIVE_STATUSES.includes(item.status);
 
@@ -143,7 +142,7 @@ export type StockLot = {
   qty: number; // in selling units
   expiryDate: string | null;
   value: number; // what we paid, in dollars
-  note?: string; // e.g. "Received in LB: 132 lb ÷ 13.2 lb a case"
+  note?: string; // e.g. "received as 132 lb" (the lb per case is shown next to the total)
 };
 export type Stock = {
   sellable: StockLot[]; // counted
@@ -225,7 +224,6 @@ export type Demand = {
   lastYearAvg: number; // same weeks last year, zero weeks skipped
   lastYearFrom: string;
   lastYearTo: string;
-  lastYearWeeksUsed: number;
   weekly: number; // the higher of the two averages, rounded to a whole unit (D30)
   byWeek: number[]; // what we expect to sell each week ahead (D38), whole units
   stopped: boolean; // no real sales in the last 8 weeks
@@ -272,22 +270,20 @@ export function weeklyDemand(
   // so holiday weeks keep their peak instead of being averaged away (SHR-1620 sold
   // 115 cases the week before Christmas). A zero week last year was a stockout, so it
   // uses last year's average instead.
-  const stoppedNow = recentTotal === 0;
+  const stopped = recentTotal === 0;
   const byWeek = weeks.map((q) =>
-    stoppedNow ? 0 : Math.round(Math.max(recentAvg, q > 0 ? q : lastYearAvg)),
+    stopped ? 0 : Math.round(Math.max(recentAvg, q > 0 ? q : lastYearAvg)),
   );
 
   const lastSale = real.reduce<string | null>(
     (max, s) => (!max || saleDay(s) > max ? saleDay(s) : max),
     null,
   );
-  const stopped = recentTotal === 0;
   return {
     recentAvg,
     lastYearAvg,
     lastYearFrom,
     lastYearTo: addDays(lastYearFrom, 7 * coverWeeks - 1),
-    lastYearWeeksUsed: used.length,
     weekly: stopped ? 0 : Math.round(Math.max(recentAvg, lastYearAvg)),
     byWeek,
     stopped,
@@ -524,13 +520,6 @@ export function runOutDate(weeks: Week[]): string | null {
 export const shortBy = (weeks: Week[]) =>
   Math.max(0, ...weeks.map((w) => -w.endStock));
 
-// The week where that biggest gap is, so the item page can show the math up to it.
-export const worstWeek = (weeks: Week[]) =>
-  weeks.reduce(
-    (worst, w, i) => (w.endStock < weeks[worst].endStock ? i : worst),
-    0,
-  );
-
 // What a new order can and can't fix (D39). Sales we miss before a new order could
 // land are gone; a new order only helps from the day it lands. Run the weeks in
 // lost-sales mode and split them at that day.
@@ -578,8 +567,6 @@ export type StuckLots = {
   expired: StockLot[];
 };
 
-// Walk lots oldest-first at the weekly pace: how much of each lot is still unsold
-// on the day it crosses the six-month line?
 // Expected sales from today up to a date. A forecast list is read week by week (D38, D73),
 // so a lot that sells through the holidays sells faster than a flat average would say.
 // Past the end of the list, the last week's number carries on.
@@ -597,6 +584,8 @@ export function salesUntil(
   return total + (weekAt(full) * (days % 7)) / 7;
 }
 
+// Walk lots oldest-first at the weekly pace: how much of each lot is still unsold
+// on the day it crosses the six-month line?
 export function stuckLots(
   stock: Stock,
   weekly: number | number[],
@@ -667,7 +656,8 @@ export type Status = "order" | "late" | "stuck" | "ok";
 
 export type ItemResult = {
   item: Item;
-  vendorLabel: string;
+  vendorName: string; // "Bien Xanh"
+  vendorLabel: string; // "Bien Xanh (Vietnam)"
   unit: string;
   dead: boolean;
   leadWeeks: number | null;
@@ -683,18 +673,15 @@ export type ItemResult = {
   lostWeeks: Week[]; // same, but a missed week is gone: what the item page shows (D39)
   runsOut: string | null;
   earliestArrival: string | null;
-  shortBy: number; // biggest gap in the window (decides "Act now", D32)
-  shortByWithLate: number;
+  shortBy: number; // biggest gap in the window (decides "Runs out soon", D32)
   plan: OrderPlan | null; // what a new order can and can't fix (D39)
   status: Status; // where it shows on the Monday screen
-  needsOrder: boolean;
-  dependsOnLate: boolean;
   stuck: StuckLots;
   stuckValue: number;
   expiresUnsold: ExpiresUnsold;
   harborTooLong: { weeksOfCover: number | null } | null; // null weeks = stopped selling
-  handledNote: Handled | null; // active "I know about it" (7 days)
-  handled: boolean; // Dana told the app something: a phone order or "I know about it" (D34)
+  handledNote: Handled | null; // active "No order needed" note (7 days)
+  handled: boolean; // Dana told the app something: a phone order or "No order needed" (D34)
   flags: string[];
 };
 
@@ -785,7 +772,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
   const dependsOnLate = canOrder && short > 0 && shortWithLate === 0;
 
   // Expiry uses the same week-by-week forecast as everything else (D73), reaching as far as
-  // the last lot's expiry (up to a year: that's as far back as last year's sales go).
+  // the last lot's expiry (up to MAX_FORECAST_WEEKS).
   const lastExpiry = stock.sellable
     .map((l) => l.expiryDate)
     .filter((d): d is string => !!d)
@@ -793,7 +780,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     .at(-1);
   const horizon = lastExpiry
     ? Math.min(
-        52,
+        MAX_FORECAST_WEEKS,
         Math.max(1, Math.ceil(daysBetween(today, lastExpiry) / 7) + 1),
       )
     : 1;
@@ -829,7 +816,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     ) ?? null;
 
   const isStuck = stuckValue > 0 || harborTooLong !== null;
-  // The item stays in its own tab; "handled" only moves it to the lower block (D34).
+  // Handling an item doesn't change its status; the screen moves it to Done (D34, D55).
   const status: Status = needsOrder
     ? "order"
     : dependsOnLate
@@ -844,6 +831,11 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
 
   return {
     item,
+    vendorName: vendor
+      ? vendor.name
+      : item.vendorCode === "OCN"
+        ? "OCN"
+        : "None",
     vendorLabel: vendor
       ? `${vendor.name} (${vendor.region})`
       : item.vendorCode === "OCN"
@@ -865,11 +857,8 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     runsOut: runOutDate(weeks),
     earliestArrival: vendor ? addDays(today, 7 * vendor.leadWeeks) : null,
     shortBy: short,
-    shortByWithLate: shortWithLate,
     plan: vendor && lost.length ? orderPlan(lost, vendor.leadWeeks) : null,
     status,
-    needsOrder,
-    dependsOnLate,
     stuck,
     stuckValue: Math.round(stuckValue),
     expiresUnsold: expiresUnsold(stock, forecast, today),

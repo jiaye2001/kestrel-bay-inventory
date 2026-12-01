@@ -3,18 +3,8 @@
 import { useTransition } from "react";
 import { notThisOne, removeHandled } from "@/app/actions";
 import type { ItemResult } from "@/model/calc";
-
-const day = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-const addDays = (iso: string, n: number) => {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+import { HANDLED_DAYS } from "@/model/config";
+import { addDays, day, num } from "./format";
 
 export default function HandledNotes({ r }: { r: ItemResult }) {
   const [pending, start] = useTransition();
@@ -32,12 +22,11 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
   );
 
   return (
-    <div className="tab-fade mt-3 space-y-1 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900 ring-1 ring-green-200">
+    <div className="fade-in mt-3 space-y-1 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900 ring-1 ring-green-200">
       {phone.map((p) => (
         <p key={p.handledId}>
-          <b>Phone order:</b> {Math.round(p.qty).toLocaleString("en-US")}{" "}
-          {r.unit}, ordered {day(p.ordered)}. Counted as on the way, arriving
-          around <b>{day(p.estimate)}</b>.
+          <b>Phone order:</b> {num(p.qty)} {r.unit}, ordered {day(p.ordered)}.
+          Counted as on the way, arriving around <b>{day(p.estimate)}</b>.
           {button("Delete this phone order", () => removeHandled(p.handledId!))}
         </p>
       ))}
@@ -52,7 +41,8 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
         <p>
           <b>You marked this as handled</b> on {day(r.handledNote.handledOn)}.
           In Done on the Monday screen until{" "}
-          {day(addDays(r.handledNote.handledOn, 7))}. Numbers don&apos;t change.
+          {day(addDays(r.handledNote.handledOn, HANDLED_DAYS))}. Numbers
+          don&apos;t change.
           {r.handledNote.note && <> Note: {r.handledNote.note}</>}
           {button("Undo", () => removeHandled(r.handledNote!.id))}
         </p>

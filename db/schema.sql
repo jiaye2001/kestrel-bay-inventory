@@ -17,10 +17,6 @@ create table if not exists vendors (
   email text
 );
 
--- Added after the first import; keeps an existing database in step.
-alter table vendors add column if not exists phone text;
-alter table vendors add column if not exists email text;
-
 create table if not exists items (
   code text primary key,
   description text not null,

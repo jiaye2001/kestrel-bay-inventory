@@ -46,7 +46,6 @@ const lot = (o: Partial<Lot>): Lot => ({
   ...o,
 });
 const sale = (o: Partial<Sale>): Sale => ({
-  orderNo: "SO-1",
   orderDate: "2026-11-01",
   shipDate: "2026-11-02",
   customerCode: "R1",
@@ -59,7 +58,6 @@ const sale = (o: Partial<Sale>): Sale => ({
 });
 const po = (o: Partial<Po>): Po => ({
   poNo: "PO-1",
-  lineNo: 1,
   itemCode: shrimp.code,
   orderDate: "2026-11-01",
   expectedDate: "2026-12-27",
@@ -162,7 +160,7 @@ describe("demand (D10, D15, D30)", () => {
   });
 });
 
-describe("week by week (D11, D17, D20)", () => {
+describe("week by week (D11, D17, D32, D39)", () => {
   const stock90 = [
     {
       location: "NB",
@@ -264,13 +262,11 @@ describe("what's coming (D9 ⑥, D12, D16)", () => {
           poNo: "PO-B",
           orderDate: "2026-11-02",
           qtyOrdered: 500,
-          lineNo: 1,
         }),
         po({
           poNo: "PO-B",
           orderDate: "2026-11-02",
           qtyOrdered: 500,
-          lineNo: 2,
         }), // same line listed twice
         po({ poNo: "PO-C", status: "Received" }),
       ],
@@ -416,7 +412,7 @@ describe("putting it together", () => {
       }),
     );
 
-  it("puts an item covered only by a late PO in 'Depends on a late shipment' (D16)", () => {
+  it("puts an item covered only by a late PO in 'Late order' (D16)", () => {
     const r = calcItem(
       shrimp,
       data({
@@ -429,7 +425,7 @@ describe("putting it together", () => {
     expect(r.status).toBe("late");
   });
 
-  it("puts it in 'Act now' when even the late PO isn't enough", () => {
+  it("puts it in 'Runs out soon' when even the late PO isn't enough", () => {
     const r = calcItem(
       shrimp,
       data({
@@ -441,7 +437,7 @@ describe("putting it together", () => {
     expect(r.status).toBe("order");
   });
 
-  it("marks an item handled for 7 days after 'I know about it', without changing its numbers (D34)", () => {
+  it("marks an item handled for 7 days after 'No order needed', without changing its numbers (D34)", () => {
     const know = {
       id: 2,
       itemCode: shrimp.code,
@@ -458,7 +454,7 @@ describe("putting it together", () => {
       TODAY,
     );
     expect(marked.handled).toBe(true);
-    expect(marked.status).toBe("order"); // stays in its tab, moves to the lower block
+    expect(marked.status).toBe("order"); // same status; the screen shows it under Done
     expect(marked.shortBy).toBe(554);
     const expired = calcItem(
       shrimp,
@@ -477,8 +473,8 @@ describe("putting it together", () => {
         shrimp,
         data({ sales: [sale({ shipDate: "2026-03-05" })] }),
         TODAY,
-      ).needsOrder,
-    ).toBe(false);
+      ).status,
+    ).not.toBe("order");
   });
 
   it("looks past the usual window to the last booked order (D72)", () => {

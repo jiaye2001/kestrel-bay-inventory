@@ -2,7 +2,6 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
 /* Theme color: deep sea navy. Status colors (red, amber, orange) stay separate. */
@@ -62,8 +61,8 @@ body {
   animation: fade-in 0.3s ease-out 0.4s forwards;
 }
 
-/* Short fade when switching tabs, so the change feels smooth. */
-@keyframes tab-in {
+/* Short fade when switching views, so the change feels smooth. */
+@keyframes fade-up {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -74,7 +73,7 @@ body {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tab-fade {
-    animation: tab-in 0.3s ease-out;
+  .fade-in {
+    animation: fade-up 0.3s ease-out;
   }
 }

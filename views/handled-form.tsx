@@ -1,29 +1,15 @@
 "use client";
 // "I've handled this": Dana tells the app something it doesn't know yet.
-// Two choices (decision D12):
+// Two choices (decision D29):
 //   1. "I ordered it": quantity + order date. Counted as on the way,
 //      arriving order date + real lead time. A matching BlueTide PO replaces it later.
-//   2. "No order needed" (was "I know about it"): no numbers change; the item moves to Done for 7 days.
+//   2. "No order needed": no numbers change; the item moves to Done for HANDLED_DAYS days.
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
 import { saveHandled } from "@/app/actions";
-import { HANDLED_DAYS } from "@/model/config";
+import { BIG_ORDER_WEEKS, HANDLED_DAYS } from "@/model/config";
+import { addDays, day } from "./format";
 import InfoTip from "./info-tip";
-
-const addDays = (iso: string, days: number) => {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
-const day = (iso: string) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
-// Ask before saving when a quantity is more than this many weeks of sales (likely an extra zero).
-const BIG_ORDER_WEEKS = 26;
 
 type Props = {
   code: string;
@@ -31,11 +17,12 @@ type Props = {
   unit: string; // "cases" or "lb": each item in its own selling unit (D9)
   lbPerCase: number | null; // from the pack size; lets Dana type the other unit (D62)
   leadWeeks: number;
-  vendor: string;
+  vendor: string; // "Bien Xanh (Vietnam)"
+  vendorName: string; // "Bien Xanh"
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
-  canOrder: boolean; // false for old-system / discontinued items: only "I know about it"
+  canOrder: boolean; // false for old-system, discontinued and Stuck with items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
   stuck: boolean; // Stuck with: the note is about discounting or dumping
 };
@@ -137,7 +124,7 @@ function Dialog(props: Props & { onClose: () => void }) {
   return (
     // In-flow overlay: dims the page and centers the form (bottom sheet on phone).
     <div
-      className="tab-fade fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center"
+      className="fade-in fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center"
       onClick={props.onClose}
     >
       <div
@@ -158,12 +145,12 @@ function Dialog(props: Props & { onClose: () => void }) {
             className="mt-4 grid grid-cols-2 rounded-lg bg-neutral-100 p-1"
             role="radiogroup"
           >
-            <Choice
+            <ToggleOption
               checked={kind === "ordered"}
               onClick={() => setKind("ordered")}
               label="I ordered it"
             />
-            <Choice
+            <ToggleOption
               checked={kind === "know"}
               onClick={() => setKind("know")}
               label="No order needed"
@@ -277,7 +264,7 @@ function Dialog(props: Props & { onClose: () => void }) {
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 kind === "ordered"
-                  ? `Called ${props.vendor.split(" (")[0]}, confirming by email`
+                  ? `Called ${props.vendorName}, confirming by email`
                   : props.stuck
                     ? "Sold 60 of 100 at a discount, dumping the rest"
                     : "Thrown out, waiting for the write-off in BlueTide"
@@ -324,7 +311,7 @@ function Dialog(props: Props & { onClose: () => void }) {
 }
 
 // One half of the two-way switch at the top of the form.
-function Choice(props: {
+function ToggleOption(props: {
   checked: boolean;
   onClick: () => void;
   label: string;

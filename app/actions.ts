@@ -22,10 +22,7 @@ export async function saveHandled(input: {
 }): Promise<SaveResult> {
   const found = await itemStatus(input.itemCode);
   if (!found) return { ok: false, error: "Unknown item." };
-  const dead = isDead({
-    code: input.itemCode,
-    status: found.status,
-  } as Parameters<typeof isDead>[0]);
+  const dead = isDead({ code: input.itemCode, status: found.status });
   if (dead && input.kind === "ordered")
     return {
       ok: false,

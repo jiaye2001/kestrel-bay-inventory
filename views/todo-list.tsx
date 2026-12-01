@@ -1,16 +1,19 @@
-// The Monday overview as a to-do list (D55): a tile on the left (run-out date, or money that
-// will expire), the item, and one thing to do. The why is one click away, on the item page.
+"use client";
+// The Monday overview as a to-do list (D55): a date tile on the left (when it runs out, or
+// when stock starts to expire unsold), the item, and one thing to do. The why is one click
+// away, on the item page.
 // Words that would repeat on every row ("runs out", "Discount or dump") sit once in the
 // card title instead (D57, D59).
 import Link from "next/link";
 import { useState } from "react";
+import { telHref } from "./format";
 
 export type TodoItem = {
   code: string;
   name: string;
-  tileTop?: string; // small line above, e.g. "Thu"
-  tile: string; // "Nov 26" / "$37.7k"
-  tileBottom?: string; // small line below, e.g. "2026" or "will expire"
+  tileTop?: string; // small line above, e.g. "Thu" or "loss from"
+  tile: string; // "Nov 26"
+  tileBottom?: string; // small line below, e.g. "2026"
   tone: "red" | "orange";
   action: string; // what to do, or (Stuck with) why
   sub?: string; // a second, smaller part
@@ -25,14 +28,14 @@ const TILE = {
 
 const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
 
-export function TodoRow({ t }: { t: TodoItem }) {
+function TodoRow({ t }: { t: TodoItem }) {
   return (
     <li>
       <Link
         href={`/item/${encodeURIComponent(t.code)}`}
         className={`${GRID} items-center px-5 py-3 transition-colors hover:bg-navy-50`}
       >
-        {/* Like a calendar page: weekday, date, year; or the money and what it means (D64). */}
+        {/* Like a calendar page: weekday (or "loss from"), date, year (D64). */}
         <span
           className={`rounded-lg py-1.5 text-center leading-tight ${TILE[t.tone]}`}
         >
@@ -186,7 +189,7 @@ export function VendorsPanel({ vendors }: { vendors: Vendor[] }) {
             <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm">
               {v.phone && (
                 <a
-                  href={`tel:${v.phone.replace(/\s/g, "")}`}
+                  href={telHref(v.phone)}
                   className="text-navy-600 hover:underline"
                 >
                   {v.phone}

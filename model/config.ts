@@ -59,8 +59,16 @@ export const SIX_MONTH_LINE_MONTHS = 6;
 // coverage window (lead + extra) by more than this.
 export const HARBOR_EXTRA_WEEKS = 4;
 
-// "I know about it" moves an item to the "Already handled" block for this many days (D34).
+// "No order needed" moves an item to Done for this many days (D34, D55).
 export const HANDLED_DAYS = 7;
+
+// The handled form asks "is that right?" when a phone order is more than this many
+// weeks of sales (likely an extra zero).
+export const BIG_ORDER_WEEKS = 26;
+
+// The longest forecast we make: a year, because that's as far back as last year's
+// sales go. Past it, the item page says "more than a year of sales".
+export const MAX_FORECAST_WEEKS = 52;
 
 // A BlueTide PO placed this many days after a phone order replaces it (D12 auto-match).
 export const AUTO_MATCH_DAYS = 10;

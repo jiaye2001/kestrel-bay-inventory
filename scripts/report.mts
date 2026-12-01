@@ -9,7 +9,7 @@ const show = (status: string) => results.filter((r) => r.status === status);
 const total = (ls: { qty: number; unsold?: number }[]) =>
   Math.round(ls.reduce((t, l) => t + (l.unsold ?? l.qty), 0));
 
-console.log("ORDER NOW");
+console.log("RUNS OUT SOON");
 for (const r of show("order").sort((a, b) =>
   (a.runsOut ?? "").localeCompare(b.runsOut ?? ""),
 )) {
@@ -19,7 +19,7 @@ for (const r of show("order").sort((a, b) =>
   );
 }
 
-console.log("DEPENDS ON A LATE SHIPMENT");
+console.log("LATE ORDER");
 for (const r of show("late")) {
   const late = r.incoming.filter((i) => i.late).map((i) => `${i.ref} ${i.qty}`);
   console.log(
