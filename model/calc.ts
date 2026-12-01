@@ -184,7 +184,7 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
   return stock;
 }
 
-// ---------- Demand (D10, D15, D30) ----------
+// ---------- Demand (D10, D15, D30, D38) ----------
 
 // A real sale: invoiced, positive, not free, not a transfer or the cruise one-off.
 export function isRealSale(sale: Sale, customerTypes: Map<string, string | null>): boolean {
@@ -348,7 +348,7 @@ export function incomingFor(item: Item, pos: Po[], handled: Handled[], leadWeeks
   return { incoming, matches, flags };
 }
 
-// ---------- Week by week (D11, D17 "drops out on its expiry date", D20) ----------
+// ---------- Week by week (D11, D17 "drops out on its expiry date", D32, D39) ----------
 
 export type Week = {
   start: string;
