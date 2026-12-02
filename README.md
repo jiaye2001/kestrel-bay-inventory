@@ -2,64 +2,72 @@
 
 **Live app:** https://kestrel-bay-inventory.vercel.app
 
-A Monday-morning screen for Dana, VP Purchasing at Kestrel Bay Seafood. It answers the two questions from the kickoff call: **what will run out before a new order could get here**, and **what are we stuck with**. Any number can be clicked into to see where it came from.
+A Monday-morning screen for Dana, VP Purchasing at Kestrel Bay Seafood. It answers the two questions from the kickoff call: **what will run out before a new order could get here**, and **what is she stuck with**. Every number can be opened to see where it came from.
 
 ![Monday overview](docs/overview.png)
 
 ## What I built and why
 
-The kickoff call's playback was the spec: one screen, real lead times, open POs counted, only sellable stock and real demand, a way to see why, and a way to tell the app what it doesn't know. Dana goes back to Excel if something doesn't make sense in a minute, so every screen leads with a conclusion and keeps the math one click away.
+The kickoff call's final playback was the spec: one screen, real lead times, open POs counted, only sellable stock and real demand, a way to see why, and a way to tell the app what it doesn't know. Dana goes back to Excel if a screen doesn't make sense in about a minute, so each screen leads with the answer and keeps the math one click away. Everything is in cases (or pounds for catch-weight items) and dates, the units Dana plans in.
 
-The Monday screen is a to-do list: a date, the item, and one thing to do.
-
-- **Runs out soon:** items that run short before a new order could arrive, soonest first. For example, lobster tails run out Nov 30: *Order at least 160 cases · buy ~80 cases elsewhere*, because nothing ordered today lands before Dec 7. "At least" is the amount that lasts to the end of the window (Dec 20). How long an order should last is Dana's call (containers, minimums, storage), so the item page shows what each extra week adds. Items that are only OK if an overdue PO arrives are in the same list with a **late order** tag, which Dana asked to see.
-- **Stock to clear** (what we're stuck with): stock with under six months left (or that will be before it sells), expired stock, and long stock at Harbor, by the day the loss starts. For example, *~577 cases won't sell in time* for the 6 oz salmon, with 1,050 cases sitting at Harbor.
-- **Side column:** find any item, call or email a vendor, and **Done**: what Dana already told the app.
-- **Item page:** one sentence, the next steps in time order, a chart, and every lot, sale, booked order and PO behind it under *Show the math*.
-- **"I've handled this":** records a phone order in cases or pounds (counted as on the way until the real PO shows up in BlueTide and replaces it), or "no order needed".
+- **Monday overview.** Two to-do cards, each row a date, the item and one action.
+  - **Runs out soon:** items that run short before a new order could arrive, soonest first, e.g. *Lobster tail 5-6oz, Nov 30: Order at least 160 cases · also buy about 80 cases elsewhere for the gap*. Items covered only by an overdue PO stay in this list with a *late order* tag; a switch shows every late PO.
+  - **Stock to clear:** stock inside the six-month expiry line, expired stock, and long stock at Harbor Cold Storage (each row shows how much is at Harbor).
+  - A run-out calendar and an item search. Each card opens a full table.
+- **Item page.** A one-line answer, the next steps (e.g. *Total order size: 105 cases → covers through Dec 13 / 324 cases → covers through Jan 10*), a weekly stock chart or a per-lot expiry chart, and folded sections: On hand (every lot), Sales, On order (every PO), and **Show the math**, one table with each week's last-year sales, forecast, booked orders, plan, arrivals, shortfall and stock left.
+- **Mark as handled.** Dana can record a phone order (counted as on order until the real PO appears in BlueTide and replaces it) or note that she has dealt with an item without ordering. Handled items move to a *Done* group for 7 days.
 
 ![Item page](docs/item-page.png)
 
 ## Key assumptions
 
-**Given:** today is **Nov 16, 2026** (from Nammu), set once in `model/config.ts`.
+**Given by Nammu:** today is **Monday, Nov 16, 2026**, set once in `model/config.ts`.
 
-**From Dana:** lead times are Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock we can sell or reorder. Expired stock of old ZZ items still sitting at Harbor is listed under Stock to clear, so it gets dumped.
+**Confirmed by Dana (email):** lead times Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3; extra stock 2 weeks for imports, 1 week for Canada, Alaska and Maine. Late Vietnam POs are still coming with no known date, and she wants to see items that depend on them. PO-260439 and PO-260445 are each one order listed twice. Returns are a few cases a week and don't go back on the shelf.
 
 **My own calls:**
 
-- Vietnam uses **12 weeks**, the safe end of Dana's range.
-- Returns are ignored: they don't reduce demand, and the product doesn't go back on the shelf.
-- Each week ahead expects the higher of the last-8-weeks average and that same week last year, so holiday peaks aren't averaged away. Weeks with booked orders plan for whichever is bigger. The same forecast decides how much will expire before it sells.
-- A PO arrives at its order date + real lead time. BlueTide's expected date is only shown for comparison.
-- The app looks ahead lead time plus extra weeks, or to the last booked order if that's later (150 cases of snow crab are booked just past its 3-week window).
-- "Runs out soon" means stock goes below zero at any point in that window. A gap under one day of sales isn't put on the list.
-- Each item stays in its own unit (cases, or pounds for catch weight), rounded to whole units before the math so the sums add up.
-- Six-month line: expiry before May 16, 2027. Stock sells oldest-expiry first.
-- Every screen counts in cases (or pounds) and dates, the way Dana does. No dollar figures: what each batch cost stays in BlueTide.
+- Vietnam uses 12 weeks, the safe end of Dana's range.
+- **Stock:** latest snapshot only; New Bedford, Providence and Harbor are sellable; QA hold, damaged, negative lots and expired lots are not. Item codes are trimmed and uppercased, which merges three duplicate items.
+- **Demand:** invoiced sales only, without transfers, $0 samples, credits and the one-off cruise order. Each week ahead expects the larger of the last-8-weeks average and the same week last year, so holiday peaks aren't averaged away. A week with no sales last year (likely a stockout) uses last year's average instead. Booked orders count when they are larger than the forecast, never on top of it. Items with no sales in 8 weeks are "not selling" and are never suggested for reorder.
+- **On order:** a PO arrives at order date + real lead time; BlueTide's expected date is shown only for comparison. A PO past that date is late and not counted.
+- **Planning window:** lead time + extra stock, extended to the last booked order if later.
+- **Stuck:** stock sells oldest expiry first at the weekly forecast; what can't sell before expiry "will likely expire". Six-month line = expiry before May 16, 2027. Harbor stock is flagged when it covers more than 4 weeks beyond the window, or the item stopped selling.
+- **No dollar figures.** Dana plans in cases, and every number on screen is one she already uses. The data has a unit cost per lot, so a dollar view is a small addition; Harbor's storage rate is not in the data at all.
 
-## Known limits
+## Data model and API
 
-- Very slow sellers round to 0 a week, so they never show as running out.
-- In the week-by-week view, stock that expires drops out by whole weeks, so a run-out date can be a few days off.
-- A phone order older than 90 days can't be entered: by then it should be in BlueTide.
+- **Database (Neon Postgres):** six tables loaded once from the BlueTide CSVs (`vendors`, `items`, `customers`, `inventory_lots`, `purchase_orders`, `sales_lines`). The import only fixes formats and keeps every row, so the rules live in code and changing one needs no re-import. The app writes to one table, `handled`, which a re-import never touches.
+- **Server:** each page is a server component that loads the data, runs `model/calc.ts`, and passes plain rows to the view. All math runs on the server.
+- **Writes:** three Server Actions in `app/actions.ts`: save a handled entry, remove one, and reject an automatic PO match ("not this one"). Inputs are validated on the server.
 
 ## Out of scope
 
-Fresh product, Marco's requests (pricing, routes, emails), login, automatic imports, Harbor storage cost (no pallet rate in the data), container or minimum-order rounding, and writing back to BlueTide, which stays the source of truth.
+Fresh product, Marco's requests (pricing lookups, routes, emails), login, automatic imports, writing back to BlueTide, and order sizes rounded to containers or vendor minimums (no such data).
+
+## Known limits
+
+- "Today" is fixed and data is loaded by hand (`npm run import`); a re-import replaces the BlueTide tables and keeps what Dana entered.
+- No login: anyone with the link can add or remove handled entries.
+- Matching the same calendar week last year is one week off at each end of Lent, which moves each year. It doesn't affect today's plan: groundfish only plans 3–5 weeks ahead.
+- Extra stock extends how far ahead the app plans; it is not a minimum stock floor (PAN-0507 dips to 13 cases the week before its PO arrives).
+- A phone order matches the first BlueTide PO for the same item within 10 days, without checking the quantity; "Not this one" undoes a wrong match.
 
 ## What I'd do next
 
-1. Load BlueTide's nightly export automatically instead of a one-time CSV load.
+1. Load BlueTide's nightly export automatically and use the real date.
 2. Add login through what Kestrel Bay already uses (Microsoft or Google).
-3. Round suggested orders to containers and vendor minimums.
-4. Line up Lent and Easter by date, since they move each year.
-5. Show Harbor cost in dollars once we know the pallet rate.
-6. Then Marco's turn: a quick "do we have it, and what does it cost" lookup. The price list needs cleaning first (overlapping dates, fuel surcharge mixed in).
+3. Show dollars at risk from each lot's cost, and Harbor cost once the pallet rate is known.
+4. Let Dana enter a vendor's new date for a late PO.
+5. Add a minimum stock floor and round orders to vendor minimums and containers.
+6. Line up Lent and Easter by holiday, not by calendar week.
+7. Then Marco: a quick "do we have it, and what does it cost" lookup, after cleaning the price list.
 
 ## How I used AI
 
-I worked as the product owner and used Claude Code as my engineer and analyst. First I used it to understand the whole picture: what the kickoff call was really asking for, what was messy in the exports, and the options for each decision with their trade-offs. The product and design decisions were mine: what counts as stock and as demand, how the Monday screen and item page work, and what Dana sees and in what words. Claude wrote most of the code to put those decisions into practice. To check the work, I kept a log of every decision and why I made it, ran the tests, and walked through the app on a laptop and a phone the way Dana would. I also had separate AI agents, with no part in the design, walk through it as a first-time user and recalculate every number on every page from the raw CSVs. When something didn't add up, I asked why, and we fixed it.
+I worked as the product owner and used Claude Code as my engineer and analyst. I used it to read the kickoff call and the exports, find the messy data, and lay out options with trade-offs for each decision. The decisions were mine: what counts as stock and as demand, what Dana sees, in what order and in what words. Claude drafted the questions to Dana; I cut them to five, removed the suggested answers and rewrote them in plain words. Claude wrote most of the code to implement those decisions, and I kept a decision log of every choice and why.
+
+To check the work, I ran the tests and used the app on a laptop and a phone the way Dana would. I also had separate AI agents, with no part in the design, review it as Dana, as Marco, as a coworker covering for her, and as a UX designer. Another agent recalculated every number on every page from the raw CSVs without reading the code. Their findings were mostly wording that could be misread; each change went through me. An agent also reorganized the view code into smaller files, checked against a snapshot of every page so nothing on screen changed.
 
 ## How it works
 
@@ -70,14 +78,36 @@ Next.js 16 (React, TypeScript), PostgreSQL on Neon, Tailwind CSS and Vitest, dep
 The folders follow MVC:
 
 ```
-app/      Controllers: load data, run the math, hand it to a view (Next.js needs this folder name)
-views/    The screens
-model/    config.ts (every rule number), calc.ts (all the math), db.ts (the app's SQL)
+app/      Controllers: load data, run the math, hand rows to a view; Server Actions
+views/    The screens (see below)
+model/    config.ts (every rule number), the math by topic (see below), db.ts (all SQL)
 db/       schema.sql
 scripts/  import.mts (loads the CSVs once), report.mts (prints the Monday numbers)
 ```
 
-All the math runs on the server. The database keeps every row from the exports and only fixes formats; the rules live in code, so changing one is a config change, not a re-import. Writes go through Server Actions to one table, `handled`.
+Inside `views/`, each page has a short shell file and one folder of parts, so a change is easy to find:
+
+```
+views/monday-screen.tsx   Monday screen shell: which view is open, header, breadcrumb
+views/item-page.tsx       Item page shell: puts the item sections in order
+views/overview/           The two to-do cards, run-out calendar, Runs out soon / Late orders switch, find box
+views/tables/             One file per full table (runs out, late, stuck, all items) and the shared Table
+views/item/               One file per item-page part: summary, steps and story, charts, On hand, Sales,
+                          On order, Show the math, the Mark as handled form
+views/rows/               Turns calc results into rows and wording for each page
+views/shared/             Formatting, tooltips, status tags, sorting, and wording used on several pages
+```
+
+The math in `model/` is split the same way, one file per rule, with `calc.ts` putting one item together:
+
+```
+model/stock.ts      Sellable stock and expired lots
+model/demand.ts     Last 8 weeks, same week last year, booked orders
+model/incoming.ts   Open POs, late POs, phone orders and their auto-match
+model/weeks.ts      Week-by-week projection, run-out date, order at least
+model/stuck.ts      What will expire, the six-month line
+model/calc.ts       Puts one item together: status, plan, Harbor flag
+```
 
 ## Run it locally
 
@@ -85,10 +115,10 @@ Needs Node 22 and a Postgres database (a free Neon project works).
 
 ```bash
 npm install
-cp .env.example .env.local     # paste your connection string into DATABASE_URL
+cp .env.example .env.local     # paste the connection string into DATABASE_URL
 npm run import                 # creates the tables and loads kestrel-bay/data/*.csv
 npm run dev                    # http://localhost:3000
-npm test                       # 24 calculation tests
+npm test                       # 29 calculation tests
 ```
 
-To change a rule (lead time, extra weeks, today's date), edit `model/config.ts`; `npm run report` prints the Monday numbers. Nammu's source materials are in `kestrel-bay/` unchanged.
+Every rule number (today's date, lead times, extra weeks, the 8-week window, the six-month line, the Harbor threshold, days a handled item stays in Done) is in `model/config.ts`. `npm run report` prints the Monday numbers. Nammu's source materials are in `kestrel-bay/` unchanged.
