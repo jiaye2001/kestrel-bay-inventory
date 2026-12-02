@@ -4,13 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import InfoTip from "./info-tip";
-import {
-  LOCATION_NAMES,
-  SELLABLE_LOCATIONS,
-  SIX_MONTH_LINE_MONTHS,
-  TODAY,
-  VENDORS,
-} from "@/model/config";
+import { SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
 import { day, dayYear, longDay, num } from "./format";
 import type {
   AllItemRow,
@@ -34,43 +28,24 @@ type TableView = "order" | "late" | "stuck" | "all";
 // How many stuck items the overview card lists; the rest are one click away (D63).
 const STUCK_ON_CARD = 10; // all of them today (7); a long list says "Showing 10 of N" (D93)
 
-// One-sentence rules shown behind the ⓘ next to column headers. Numbers come from
+// The ⓘ next to a column header holds only a rule the screen can't show, in one
+// sentence; everything else is said on the screen itself (D102). Numbers come from
 // model/config.ts, so changing a rule there also changes what the screen says.
 const regions = Object.values(VENDORS);
-const list = (xs: string[]) =>
-  xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
-const extraByWeeks = [...new Set(regions.map((v) => v.extraWeeks))]
-  .sort((a, b) => b - a)
-  .map(
-    (w) =>
-      `${w} ${w === 1 ? "week" : "weeks"} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`,
-  );
-// Tips for the All items table (D85).
-const ON_ORDER_TIP =
-  "Orders on the way and counted, with the day the next one lands (order date plus real lead time). Late orders aren't counted.";
-const ON_HAND_TIP =
-  "Stock we can sell, in New Bedford, Providence and Harbor. +N expired is extra and not counted.";
-const OUTLOOK_TIP =
-  "Runs out: the day stock runs out. Stock to clear: how much won't sell before it expires. ~ means an estimate from the sales forecast. — means nothing to worry about before a new order could arrive.";
-const STATUS_TIP =
-  "Runs out soon: runs short before a new order can land. Late order: OK only if an overdue order arrives. Stock to clear: won't sell before it expires, already expired, or too long at Harbor.";
+const extraWeeks = [...new Set(regions.map((v) => v.extraWeeks))].sort(
+  (a, b) => a - b,
+);
+const ON_ORDER_TIP = "Next delivery we count on. Late orders aren't counted.";
+const ON_HAND_TIP = "Stock we can sell. Expired stock isn't counted.";
 
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
 const makeInfo = (sixMonthLine: string) => ({
-  arrives: `Today plus how long this vendor really takes: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
-  runsOutOrder: `The day we run out at our usual weekly sales, counting stock in ${list(
-    SELLABLE_LOCATIONS.map((l) => LOCATION_NAMES[l]),
-  )}.`,
-  orderAtLeast: `The least to order today so we don't run out once it lands, including extra stock in case it's late (${extraByWeeks.join("; ")}). You may order more, like a full container.`,
-  runsOutWithout: "When stock runs out if this late order doesn't show up.",
+  arrives: `Uses real lead times: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
+  orderAtLeast: `Covers the weeks until it lands, plus ${extraWeeks.join("–")} extra weeks in case it's late.`,
   wasDue: WAS_DUE_TIP,
-  value:
-    "Cases that will expire before they sell at our week-by-week forecast, oldest cases first. Discount them or dump them.",
-  underSix: `Less than ${SIX_MONTH_LINE_MONTHS} months left before it expires (before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}). Customers won't buy it at full price.`,
-  ourEstimate:
-    "The order date plus how long this vendor really takes. This is the date that makes it late, and it still isn't here.",
-  expiresOn:
-    "When the first batch that won't sell in time expires, at our usual pace with the oldest cases sold first. For stock that already expired, when it did.",
+  ourEstimate: "Order date plus the vendor's real lead time.",
+  whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
+  expiresOn: "The day the first unsold batch expires.",
 });
 type Info = ReturnType<typeof makeInfo>;
 
@@ -553,7 +528,7 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
         empty="Nothing needs action right now."
         head={[
           { label: "Item" },
-          { label: "Runs out", info: INFO.runsOutOrder },
+          { label: "Runs out" },
           { label: "Arrives if ordered today", info: INFO.arrives },
           { label: "Do this", info: INFO.orderAtLeast },
           { label: "Vendor" },
@@ -770,10 +745,10 @@ function ItemFinder(props: FinderProps) {
           <Table
             head={[
               { label: "Item" },
-              { label: "Status", info: STATUS_TIP },
+              { label: "Status" },
               { label: "On hand", info: ON_HAND_TIP },
               { label: "On order", info: ON_ORDER_TIP },
-              { label: "Outlook", info: OUTLOOK_TIP, wideOnPhone: true },
+              { label: "Outlook", wideOnPhone: true },
               { label: "From", underNameOnPhone: true },
             ]}
             groups={[
@@ -840,7 +815,7 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
         head={[
           { label: "Item" },
           { label: "Left" },
-          { label: "Runs out", info: INFO.runsOutWithout },
+          { label: "Runs out without it" },
           { label: "Late order" },
           { label: "Should have landed", info: INFO.ourEstimate },
           { label: "BlueTide said", info: INFO.wasDue },
@@ -851,7 +826,8 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
   );
 }
 
-// "1,350 under 6 months: ~773 should still sell, at a discount" (D100).
+// "1,350 under 6 months · sell ~773 at a discount now": the line is already crossed, so the
+// discount starts today, whatever the Waste starts date says (D100, D101).
 function sixMonthLine(r: StuckRow): string | null {
   if (r.underSix === 0 && r.soonUnderSix === 0) return null;
   const inside =
@@ -859,9 +835,7 @@ function sixMonthLine(r: StuckRow): string | null {
       ? `${num(r.underSix)} under ${SIX_MONTH_LINE_MONTHS} months${r.soonUnderSix > 0 ? `, ${num(r.soonUnderSix)} more soon` : ""}`
       : `${num(r.soonUnderSix)} under ${SIX_MONTH_LINE_MONTHS} months soon`;
   const sell = r.underSix + r.soonUnderSix - r.expiresUnsold.qty;
-  return sell > 0
-    ? `${inside}: ~${num(sell)} should still sell, at a discount`
-    : inside;
+  return sell > 0 ? `${inside} · sell ~${num(sell)} at a discount now` : inside;
 }
 
 // Stock about to be lost comes first, by the day the loss starts; stock that already
@@ -882,8 +856,17 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
   // One list: old items last, under their own heading. "At Harbor or not": Harbor first, it's
   // the part that costs money every month, and old items at Harbor stay in that group, last
   // (D98, D99).
+  // One list also puts stock that already expired under its own heading, as on the
+  // Monday screen (D80, D101).
+  const expiredOnly = (r: StuckRow) => !r.old && r.dateLabel === "expired";
   const rank = (r: StuckRow) =>
-    group === "harbor" ? (r.atHarbor ? 0 : 2) + (r.old ? 1 : 0) : r.old ? 2 : 0;
+    group === "harbor"
+      ? (r.atHarbor ? 0 : 2) + (r.old ? 1 : 0)
+      : r.old
+        ? 2
+        : expiredOnly(r)
+          ? 1
+          : 0;
   const sorted = [...rows].sort(
     (a, b) =>
       rank(a) - rank(b) ||
@@ -897,7 +880,9 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           : "Not at Harbor"
         : r.old
           ? OLD
-          : null,
+          : expiredOnly(r)
+            ? "Already expired"
+            : null,
     ).map(([title, rs]) => ({
       title: title && `${title} · ${rs.length}`,
       // Plain columns; the same sentence as the overview (D70).
@@ -964,7 +949,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         empty="Nothing to clear right now."
         head={[
           { label: "Item" },
-          { label: "What's wrong", info: `${INFO.value} ${INFO.underSix}` },
+          { label: "What's wrong", info: INFO.whatsWrong },
           { label: "Waste starts", info: INFO.expiresOn },
           { label: "Where" },
         ]}
