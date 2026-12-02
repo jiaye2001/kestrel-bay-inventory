@@ -18,6 +18,9 @@ export type RunsOutRow = {
   action: string; // the one sentence every screen shows for this item (D70)
   actionSub?: string;
   detail?: string;
+  gapEnds: string; // the day the gap closes: a new order or a PO already on the way lands (D103)
+  showGap: boolean;
+  coveredBy: { qty: number; lands: string } | null; // a PO on the way that closes the gap
 };
 
 export type LateRow = {
@@ -167,11 +170,11 @@ export function actionFor(r: ItemResult): {
   if (order > 0)
     return {
       action: `Order ${num(order)} ${r.unit}`,
-      actionSub: showGap ? `find ~${num(missed)} elsewhere` : undefined,
+      actionSub: showGap ? `buy ~${num(missed)} elsewhere` : undefined,
     };
   if (missed > 0)
     return {
-      action: `Find ~${num(missed)} ${r.unit} elsewhere`,
+      action: `Buy ~${num(missed)} ${r.unit} elsewhere`,
       detail: coveredBy
         ? `then ${coveredBy.ref} lands ${day(coveredBy.lands)}`
         : undefined,
@@ -323,6 +326,11 @@ export function mondayData(results: ItemResult[]): MondayData {
       orderAtLeast: r.plan?.orderAtLeast ?? 0,
       unit: r.unit,
       ...actionFor(r),
+      ...(({ gapEnds, worthMentioning, coveredBy }) => ({
+        gapEnds,
+        showGap: worthMentioning,
+        coveredBy: coveredBy && { qty: coveredBy.qty, lands: coveredBy.lands },
+      }))(gapFor(r)),
       handled: handledTag(r),
     }))
     .sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999")); // D21

@@ -224,7 +224,7 @@ function storyFor(r: ItemResult): Story {
     if (p.missedBefore > 0) {
       steps.push({
         when: `${dayRange(r.runsOut!, addDays(gapEnds, -1))}, before any new order lands`,
-        title: `Find ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
+        title: `Buy ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
         text: `About ${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} of sales we can't cover. Buy from another supplier, or ask ${r.vendorName} to ship sooner.`,
         tone: "red",
       });
@@ -265,8 +265,8 @@ function storyFor(r: ItemResult): Story {
                 when: "If it never comes",
                 title:
                   p.orderAtLeast > 0
-                    ? `Order ${num(p.orderAtLeast)} ${u} and find ~${num(p.missedBefore)} elsewhere`
-                    : `Find ~${num(p.missedBefore)} ${u} elsewhere`,
+                    ? `Order ${num(p.orderAtLeast)} ${u} and buy ~${num(p.missedBefore)} elsewhere`
+                    : `Buy ~${num(p.missedBefore)} ${u} elsewhere`,
                 text: `A new order can't land before ${lands}. Until then, about ${num(p.missedBefore)} ${u} of sales would be missed.`,
                 tone: "red" as const,
               },
