@@ -983,7 +983,13 @@ function Card({
   if (empty)
     return (
       <div className="flex items-baseline justify-between gap-3 border-b border-neutral-200 px-5 py-3 last:border-0">
-        <span className="pl-5 font-semibold text-navy-800">{title}</span>
+        <span className="font-semibold text-navy-800">
+          {/* An invisible chevron keeps the title lined up with the rows that open. */}
+          <span aria-hidden="true" className="invisible mr-2 inline-block">
+            ›
+          </span>
+          {title}
+        </span>
         <span className="text-right text-neutral-700">{total}</span>
       </div>
     );
