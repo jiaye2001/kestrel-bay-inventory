@@ -2,7 +2,7 @@
 // only picking, sorting and wording.
 import { type ItemResult, addDays, gapFor, locationName } from "@/model/calc";
 import { DEAD_CODE_PREFIX, HANDLED_DAYS, HARBOR, TODAY } from "@/model/config";
-import { day, month, num } from "./format";
+import { day, month, num, monthYear } from "./format";
 import { itemName } from "./item-name";
 
 export type RunsOutRow = {
@@ -51,6 +51,8 @@ export type StuckRow = {
   where: string;
   atHarbor: boolean;
   harborQty: number; // stuck stock sitting at Harbor, paying storage (D69)
+  old: boolean; // an old (ZZ / discontinued) item: listed last, under "Old items" (D98)
+  dataNote?: string; // a BlueTide oddity worth saying on the row, so it isn't read as a bug (D100)
   note?: string;
   action: string; // "~577 cases (~$34,842) won't sell in time": tables and item page (D70)
   short: string; // the Monday list's shorter sentence (D76)
@@ -107,13 +109,34 @@ export const lotKey = (l: { location: string; lotNo: string | null }) =>
   `${l.location}|${l.lotNo}`;
 
 // "Harbor 1,050 · New Bedford 300"
-function where(lots: { location: string; qty: number }[]): string {
+// "Harbor 140 (since Jun 2025) · New Bedford 300". Harbor bills by the pallet per month,
+// so how long it has sat there is the cost Dana can see (D98).
+function where(
+  lots: { location: string; qty: number; receivedDate?: string | null }[],
+): string {
   const byPlace = new Map<string, number>();
   for (const l of lots)
     byPlace.set(l.location, (byPlace.get(l.location) ?? 0) + l.qty);
+  // One date only when every Harbor batch came in the same month; otherwise say it's the
+  // oldest, so 440 cases don't look 20 months old because of one batch (D99).
+  const harborMonths = [
+    ...new Set(
+      lots
+        .filter((l) => l.location === HARBOR && l.receivedDate)
+        .map((l) => monthYear(l.receivedDate!)),
+    ),
+  ];
+  const harborSince = lots
+    .filter((l) => l.location === HARBOR && l.receivedDate)
+    .map((l) => l.receivedDate!)
+    .sort()[0];
+  const sinceText = harborMonths.length > 1 ? "oldest since" : "since";
   return [...byPlace.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([loc, qty]) => `${locationName(loc)} ${num(qty)}`)
+    .map(
+      ([loc, qty]) =>
+        `${locationName(loc)} ${num(qty)}${loc === HARBOR && harborSince ? ` (${sinceText} ${monthYear(harborSince)})` : ""}`,
+    )
     .join(" · ");
 }
 
@@ -233,14 +256,13 @@ function stuckDate(r: ItemResult): {
   return { dateOn: any[0] ?? TODAY, dateLabel: "first expiry" };
 }
 
-// "Runs out Dec 23" / "OK through Feb 21" / "Not selling": the same dates as the Monday screen,
-// not a separate weeks-of-stock average that could disagree with them (D70).
+// "Runs out Dec 23" / "Not selling": the same dates as the Monday screen, not a separate
+// weeks-of-stock average that could disagree with them (D70). Items that are fine get "—":
+// a date there was read as a run-out day (D97).
 function outlookFor(r: ItemResult): string {
   if (r.dead) return "Old item";
   if (r.demand.stopped) return "Not selling";
   if (r.runsOut) return `Runs out ${day(r.runsOut)}`;
-  if (r.lostWeeks.length)
-    return `OK through ${day(addDays(TODAY, 7 * r.lostWeeks.length - 1))}`;
   return "—";
 }
 
@@ -356,6 +378,13 @@ export function mondayData(results: ItemResult[]): MondayData {
             .filter((l) => l.location === HARBOR)
             .reduce((t, l) => t + l.qty, 0),
         ),
+        old: r.dead,
+        dataNote: r.stuck.expired.some(
+          (l) =>
+            l.receivedDate && l.expiryDate && l.receivedDate > l.expiryDate,
+        )
+          ? "Came in after it expired (as BlueTide shows)"
+          : undefined,
         note: stuckNote(r),
         action: stuckActionFor(r),
         short: stuckShortFor(r),
@@ -389,7 +418,16 @@ export function mondayData(results: ItemResult[]): MondayData {
   const allItems: AllItemRow[] = results
     .map((r) => {
       // Stuck items won't run out, so "OK through" read as "fine": say what's wrong instead (D88, D90).
-      const outlook = r.status === "stuck" ? stuckOutlookFor(r) : outlookFor(r);
+      // A late-order item says the date is without the late PO (D97).
+      const late = r.incoming
+        .filter((i) => i.late)
+        .reduce((t, i) => t + i.qty, 0);
+      const outlook =
+        r.status === "stuck"
+          ? stuckOutlookFor(r)
+          : r.status === "late"
+            ? `${outlookFor(r)} unless the late ${num(late)} arrive`
+            : outlookFor(r);
       return {
         code: r.item.code,
         name: itemName(r.item.description),

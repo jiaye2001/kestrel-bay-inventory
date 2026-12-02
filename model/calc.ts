@@ -38,6 +38,7 @@ export type Lot = {
   qty: number;
   uom: string;
   expiryDate: string | null;
+  receivedDate?: string | null; // when it came in: how long it has sat at Harbor (D98)
   unitCost: number | null;
 };
 export type Po = {
@@ -142,6 +143,7 @@ export type StockLot = {
   lotNo: string | null;
   qty: number; // in selling units
   expiryDate: string | null;
+  receivedDate?: string | null;
   value: number; // what we paid, in dollars
   note?: string; // e.g. "received as 132 lb" (the lb per case is shown next to the total)
 };
@@ -151,6 +153,15 @@ export type Stock = {
   notCounted: { location: string; qty: number }[]; // QA hold, damaged
   flags: string[]; // data problems shown on the item page
 };
+
+// "Dec 1, 2023", for the data notes on the item page (always UTC, like views/format.ts).
+const usDate = (iso: string) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 export function latestSnapshot(lots: Lot[]): string {
   return lots.reduce(
@@ -187,12 +198,17 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
       lotNo: lot.lotNo,
       qty,
       expiryDate: lot.expiryDate,
+      receivedDate: lot.receivedDate,
       value: lot.qty * (lot.unitCost ?? 0),
       note:
         lot.uom !== item.sellUom
           ? `received as ${lot.qty} ${lot.uom.toLowerCase()}` // the lb-per-case is shown next to the total
           : undefined,
     };
+    if (lot.receivedDate && lot.expiryDate && lot.receivedDate > lot.expiryDate)
+      stock.flags.push(
+        `Lot ${lot.lotNo ?? "(no number)"} came in ${usDate(lot.receivedDate)} but expired ${usDate(lot.expiryDate)}. That's what BlueTide shows.`,
+      );
     if (lot.expiryDate && lot.expiryDate < today) stock.expired.push(entry);
     else stock.sellable.push(entry);
   }

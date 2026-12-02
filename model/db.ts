@@ -12,7 +12,7 @@ const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 export async function loadData(): Promise<Data> {
   const [items, lots, pos, sales, customers, handled] = await Promise.all([
     sql`select code, description, category, storage, pack_size, sell_uom, vendor_code, status from items`,
-    sql`select snapshot_date::text, item_code, location, lot_no, qty, uom, expiry_date::text, unit_cost from inventory_lots`,
+    sql`select snapshot_date::text, item_code, location, lot_no, qty, uom, expiry_date::text, received_date::text, unit_cost from inventory_lots`,
     sql`select po_no, item_code, order_date::text, expected_date::text, qty_ordered, qty_received, uom, status
         from purchase_orders where status <> 'Cancelled'`,
     sql`select order_date::text, ship_date::text, customer_code, customer_name, item_code, qty, unit_price, status
@@ -39,6 +39,7 @@ export async function loadData(): Promise<Data> {
       qty: Number(r.qty),
       uom: r.uom,
       expiryDate: r.expiry_date,
+      receivedDate: r.received_date,
       unitCost: n(r.unit_cost),
     })),
     pos: pos.map((r) => ({

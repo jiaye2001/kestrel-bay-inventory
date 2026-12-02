@@ -23,6 +23,10 @@ export const longDay = (iso: string) =>
     year: "numeric",
   });
 
+// "Jun 2025"
+export const monthYear = (iso: string) =>
+  write(iso, { month: "short", year: "numeric" });
+
 // "November"
 export const month = (iso: string) => write(iso, { month: "long" });
 

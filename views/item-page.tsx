@@ -22,7 +22,7 @@ import {
   TODAY,
 } from "@/model/config";
 import ContactLinks from "./contact-links";
-import { day, dayYear, longDay, money, num } from "./format";
+import { day, dayYear, longDay, money, num, monthYear } from "./format";
 import { itemName } from "./item-name";
 import { WAS_DUE_TIP } from "./tips";
 
@@ -677,6 +677,9 @@ function WhatWeHave({ r }: { r: ItemResult }) {
               {locationName(l.location)}
               <span className="block text-sm text-neutral-500">
                 Lot {l.lotNo ?? "—"}
+                {l.location === HARBOR &&
+                  l.receivedDate &&
+                  ` · since ${monthYear(l.receivedDate)}`}
                 {l.note && ` · ${l.note}`}
               </span>
             </span>,
