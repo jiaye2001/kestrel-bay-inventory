@@ -51,7 +51,7 @@ const ON_ORDER_TIP =
 const ON_HAND_TIP =
   "Stock we can sell, in New Bedford, Providence and Harbor. +N expired is extra and not counted.";
 const OUTLOOK_TIP =
-  "Runs out: the day stock runs out. OK through: we looked ahead as far as a new order takes to arrive, so the date differs by vendor. Stock to clear: how much won't sell before it expires. ~ means an estimate from the sales forecast.";
+  "Runs out: the day stock runs out. Stock to clear: how much won't sell before it expires. ~ means an estimate from the sales forecast. — means nothing to worry about before a new order could arrive.";
 const STATUS_TIP =
   "Runs out soon: runs short before a new order can land. Late order: OK only if an overdue order arrives. Stock to clear: won't sell before it expires, already expired, or too long at Harbor.";
 
@@ -418,12 +418,12 @@ function TableIntro({
   text,
   children,
 }: {
-  text: string;
+  text?: string; // left out where the title already says it (D98)
   children?: React.ReactNode;
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-base text-neutral-700">{text}</p>
+      {text ? <p className="text-base text-neutral-700">{text}</p> : <span />}
       <div className="flex flex-wrap gap-3">{children}</div>
     </div>
   );
@@ -658,15 +658,12 @@ function itemRow(r: AllItemRow): TableRow {
         )}
       </span>,
       r.onOrder,
-      // Old items sit under their own heading, and Status already says "Not selling":
-      // don't repeat them here. Problems stand out, OK fades back (D89).
+      // Old items sit under their own heading, and Status already says "Not selling" or
+      // "OK": don't repeat them here. Only problems get words (D89, D97).
       (r.category === OLD && r.status !== "stuck") ||
-      r.status === "notSelling" ? (
+      r.status === "notSelling" ||
+      r.status === "ok" ? (
         "—"
-      ) : r.status === "ok" ? (
-        <span key="l" className="text-neutral-600">
-          {r.outlook}
-        </span>
       ) : r.status === "stuck" ? (
         r.outlook
       ) : (
@@ -751,7 +748,7 @@ function ItemFinder(props: FinderProps) {
                 key={c}
                 onClick={() => props.setCategory(on ? null : c)}
                 aria-pressed={on}
-                className={`rounded-full px-3 py-1.5 text-sm ring-1 sm:py-0.5 transition-colors duration-300 ${
+                className={`rounded-full px-3 py-1.5 text-sm ring-1 sm:py-1 transition-colors duration-300 ${
                   on
                     ? "bg-navy-800 text-white ring-navy-800"
                     : "bg-white text-navy-800 ring-neutral-300 hover:bg-navy-50"
@@ -776,7 +773,7 @@ function ItemFinder(props: FinderProps) {
               { label: "Status", info: STATUS_TIP },
               { label: "On hand", info: ON_HAND_TIP },
               { label: "On order", info: ON_ORDER_TIP },
-              { label: "Outlook", info: OUTLOOK_TIP },
+              { label: "Outlook", info: OUTLOOK_TIP, wideOnPhone: true },
               { label: "From", underNameOnPhone: true },
             ]}
             groups={[
@@ -786,7 +783,7 @@ function ItemFinder(props: FinderProps) {
                   : null,
                 rows: current.map(itemRow),
               },
-              { title: OLD, rows: old.map(itemRow) },
+              { title: `${OLD} · ${old.length}`, rows: old.map(itemRow) },
             ].filter((g) => g.rows.length > 0)}
           />
         </div>
@@ -854,20 +851,17 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
   );
 }
 
-// For "Most urgent": 0 = under 6 months, 1 = soon under 6 months, 2 = expired only.
-function urgency(r: StuckRow) {
-  if (r.underSix > 0) return 0;
-  if (r.soonUnderSix > 0) return 1;
-  return 2;
-}
-
-function Qty({ n, unit, color }: { n: number; unit: string; color: string }) {
-  if (n === 0) return <span className="text-neutral-400">—</span>;
-  return (
-    <span className={`font-medium ${color}`}>
-      {num(n)} {unit}
-    </span>
-  );
+// "1,350 under 6 months: ~773 should still sell, at a discount" (D100).
+function sixMonthLine(r: StuckRow): string | null {
+  if (r.underSix === 0 && r.soonUnderSix === 0) return null;
+  const inside =
+    r.underSix > 0
+      ? `${num(r.underSix)} under ${SIX_MONTH_LINE_MONTHS} months${r.soonUnderSix > 0 ? `, ${num(r.soonUnderSix)} more soon` : ""}`
+      : `${num(r.soonUnderSix)} under ${SIX_MONTH_LINE_MONTHS} months soon`;
+  const sell = r.underSix + r.soonUnderSix - r.expiresUnsold.qty;
+  return sell > 0
+    ? `${inside}: ~${num(sell)} should still sell, at a discount`
+    : inside;
 }
 
 // Stock about to be lost comes first, by the day the loss starts; stock that already
@@ -879,29 +873,33 @@ function bySoonestLoss(a: StuckRow, b: StuckRow) {
 }
 
 function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
-  const [group, setGroup] = useState<"none" | "vendor" | "harbor">("none");
-  // Same order as the overview by default: soonest loss first (D77).
-  const [sort, setSort] = useState<"soonest" | "cases" | "urgent">("soonest");
+  const [group, setGroup] = useState<"none" | "harbor">("none");
+  // Same order as the overview by default: soonest loss first (D77). "Most urgent" sounded
+  // the same, and "By vendor" adds little on a short list (D98).
+  const [sort, setSort] = useState<"soonest" | "cases">("soonest");
   const atRisk = (r: StuckRow) => r.expiresUnsold.qty + r.expired;
 
-  const sorted = [...rows].sort((a, b) =>
-    sort === "soonest"
-      ? bySoonestLoss(a, b)
-      : sort === "cases"
-        ? atRisk(b) - atRisk(a)
-        : urgency(a) - urgency(b) || bySoonestLoss(a, b),
+  // One list: old items last, under their own heading. "At Harbor or not": Harbor first, it's
+  // the part that costs money every month, and old items at Harbor stay in that group, last
+  // (D98, D99).
+  const rank = (r: StuckRow) =>
+    group === "harbor" ? (r.atHarbor ? 0 : 2) + (r.old ? 1 : 0) : r.old ? 2 : 0;
+  const sorted = [...rows].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (sort === "soonest" ? bySoonestLoss(a, b) : atRisk(b) - atRisk(a)),
   );
   const toGroups = (list: StuckRow[]): TableGroup[] =>
     groupRows(list, (r) =>
-      group === "vendor"
-        ? r.vendor
-        : group === "harbor"
-          ? r.atHarbor
-            ? "Has stock at Harbor (paying storage)"
-            : "Not at Harbor"
+      group === "harbor"
+        ? r.atHarbor
+          ? "At Harbor (costs storage)"
+          : "Not at Harbor"
+        : r.old
+          ? OLD
           : null,
     ).map(([title, rs]) => ({
-      title,
+      title: title && `${title} · ${rs.length}`,
       // Plain columns; the same sentence as the overview (D70).
       rows: rs.map((r) => ({
         key: r.code,
@@ -912,20 +910,26 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
               {r.vendor}
             </span>
           </span>,
-          <b key="a" className="font-semibold text-navy-900">
-            {r.action}
-          </b>,
-          <span key="u">
-            <Qty n={r.underSix} unit={r.unit} color="text-neutral-900" />
-            {r.soonUnderSix > 0 && (
-              <span className="block text-sm text-neutral-500">
-                +{num(r.soonUnderSix)} soon
+          // The problem, then how it ties to Dana's six-month line, in one cell: two
+          // numbers side by side in two columns didn't add up for her (D100).
+          <span key="a">
+            <b className="font-semibold text-navy-900">{r.action}</b>
+            {sixMonthLine(r) && (
+              <span className="mt-0.5 block text-sm text-neutral-600">
+                {sixMonthLine(r)}
               </span>
             )}
           </span>,
-          <span key="d" className="whitespace-nowrap">
-            {r.dateLabel === "expired" ? "Expired " : ""}
-            {dayYear(r.dateOn)}
+          <span key="d">
+            <span className="whitespace-nowrap">
+              {r.dateLabel === "expired" ? "Expired " : ""}
+              {dayYear(r.dateOn)}
+            </span>
+            {r.dataNote && (
+              <span className="mt-0.5 block text-sm text-neutral-500">
+                {r.dataNote}
+              </span>
+            )}
           </span>,
           r.where,
         ],
@@ -934,14 +938,13 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
 
   return (
     <>
-      <TableIntro text="Stock you're unlikely to sell at full price. One row per item.">
+      <TableIntro>
         <SelectBox
           label="Show"
           value={group}
           onChange={setGroup}
           options={[
             { value: "none", label: "One list" },
-            { value: "vendor", label: "By vendor" },
             { value: "harbor", label: "At Harbor or not" },
           ]}
         />
@@ -952,7 +955,6 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           options={[
             { value: "soonest", label: "Soonest loss" },
             { value: "cases", label: "Most cases" },
-            { value: "urgent", label: "Most urgent" },
           ]}
         />
       </TableIntro>
@@ -962,12 +964,8 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         empty="Nothing to clear right now."
         head={[
           { label: "Item" },
-          { label: "What's wrong", info: INFO.value },
-          {
-            label: `Under ${SIX_MONTH_LINE_MONTHS} months`,
-            info: INFO.underSix,
-          },
-          { label: "Loss from", info: INFO.expiresOn },
+          { label: "What's wrong", info: `${INFO.value} ${INFO.underSix}` },
+          { label: "Waste starts", info: INFO.expiresOn },
           { label: "Where" },
         ]}
       />
@@ -1011,6 +1009,7 @@ type Head = {
   label: string;
   info?: string;
   underNameOnPhone?: boolean; // phone card: a small gray line under the name, no label (D86)
+  wideOnPhone?: boolean; // phone card: the full card width, for longer sentences (D97)
 };
 
 // A cell with nothing to say: blank on laptop, left out of phone cards (D86).
@@ -1036,6 +1035,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
             {head.map((h, i) => (
               <th
                 key={h.label}
+                scope="col"
                 className="whitespace-nowrap px-2 py-2 font-medium first:pl-3"
               >
                 <span className="inline-flex items-center gap-1">
@@ -1054,7 +1054,8 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
               <tr>
                 <th
                   colSpan={head.length}
-                  className="px-3 pb-1 pt-4 text-left text-sm font-semibold text-navy-800"
+                  scope="colgroup"
+                  className="border-t-2 border-navy-800 bg-navy-50 px-3 py-2 text-left text-sm font-semibold text-navy-900"
                 >
                   {g.title}
                 </th>
@@ -1071,7 +1072,9 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                     className={`px-2 py-2 align-top ${i === 0 ? "pl-3" : ""}`}
                   >
                     {c === "—" ? (
-                      <span className="text-neutral-400">—</span>
+                      <span aria-label="none" className="text-neutral-500">
+                        —
+                      </span>
                     ) : (
                       c
                     )}
@@ -1087,7 +1090,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
         {groups.map((g) => (
           <div key={g.title ?? "all"}>
             {g.title && (
-              <h3 className="mb-1 mt-4 text-sm font-semibold text-navy-800 first:mt-0">
+              <h3 className="mb-2 mt-4 rounded-md border-t-2 border-navy-800 bg-navy-50 px-3 py-2 text-sm font-semibold text-navy-900 first:mt-0">
                 {g.title}
               </h3>
             )}
@@ -1113,7 +1116,10 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                       .slice(1)
                       .filter(({ c, h }) => !h.underNameOnPhone && !isEmpty(c))
                       .map(({ c, h }, i) => (
-                        <div key={h.label}>
+                        <div
+                          key={h.label}
+                          className={h.wideOnPhone ? "col-span-2" : undefined}
+                        >
                           <dt className="text-sm text-neutral-600">
                             <span className="inline-flex items-center gap-1">
                               {h.label}
