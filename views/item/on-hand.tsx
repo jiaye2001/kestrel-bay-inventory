@@ -6,7 +6,7 @@ import {
   parsePackSize,
 } from "@/model/calc";
 import { HARBOR, SIX_MONTH_LINE_MONTHS, TODAY } from "@/model/config";
-import { day, dayYear, monthYear, num } from "@/views/shared/format";
+import { dayYear, monthYear, num } from "@/views/shared/format";
 import { lotKey } from "@/views/rows/wording";
 import { Card, MiniTable, Tag } from "./parts";
 import { SIX_MONTHS, sum } from "./wording";
@@ -20,7 +20,8 @@ function lotTag(expiry: string | null, soon: Map<string, string>, key: string) {
   if (crosses)
     return (
       <Tag tone="light">
-        Reaches {SIX_MONTHS.replace(" months", "-month")} line {day(crosses)}
+        {/* What the line means, with the year so it isn't read as the expiry date (D183). */}
+        Under {SIX_MONTHS} left from {dayYear(crosses)}
       </Tag>
     );
   return null;
@@ -77,9 +78,8 @@ export function WhatWeHave({ r }: { r: ItemResult }) {
               <span className="whitespace-nowrap">
                 {l.expiryDate ? dayYear(l.expiryDate) : "—"}
               </span>
-              <span className="block">
-                {lotTag(l.expiryDate, soon, lotKey(l))}
-              </span>
+              {/* The tag sits beside the date, so a lot takes two lines, not three (D184). */}
+              {lotTag(l.expiryDate, soon, lotKey(l))}
               {unsold.get(lotKey(l)) && (
                 <span className="mt-1 block text-sm text-red-700">
                   ~{num(unsold.get(lotKey(l))!)} expire unsold

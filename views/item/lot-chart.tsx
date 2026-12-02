@@ -35,14 +35,34 @@ export function LotChart({ r }: { r: ItemResult }) {
             </span>
           </div>
           <div className="mt-1 h-5 w-full overflow-hidden rounded bg-red-300 ring-1 ring-neutral-300" />
-          <p className="text-sm font-medium text-red-700">
+          <p className="mt-1.5 text-sm font-medium text-red-700">
             All {num(l.qty)} expired
           </p>
         </div>
       ))}
-      {lots.map((l) => {
+      {lots.map((l, i) => {
         const lost = Math.round(unsold.get(lotKey(l)) ?? 0);
         const sells = Math.round(l.qty) - lost;
+        // The math behind "N sell", under the lot it explains (D183): expected sales up to
+        // this lot's expiry, minus what the older lots take first. Shown only when it adds up.
+        const older = lots
+          .slice(0, i)
+          .reduce(
+            (t, o) =>
+              t + Math.round(o.qty) - Math.round(unsold.get(lotKey(o)) ?? 0),
+            0,
+          );
+        const byExpiry = r.salesByExpiry.find(
+          (s) => s.date === l.expiryDate,
+        )?.qty;
+        const math =
+          !r.demand.stopped &&
+          lost > 0 &&
+          sells > 0 &&
+          byExpiry !== undefined &&
+          byExpiry - older === sells
+            ? `${num(byExpiry)} expected sales by ${day(l.expiryDate!)}${i > 0 ? ` − ${num(older)} from ${i === 1 ? "the older lot" : "older lots"}` : ""} = ${num(sells)}`
+            : null;
         return (
           <div key={lotKey(l)}>
             <div className="flex justify-between text-base">
@@ -67,7 +87,7 @@ export function LotChart({ r }: { r: ItemResult }) {
                 )}
               </div>
             </div>
-            <p className="text-sm">
+            <p className="mt-1.5 text-sm">
               {lost > 0 ? (
                 <>
                   <span className="text-neutral-700">{num(sells)} sell</span> ·{" "}
@@ -81,6 +101,7 @@ export function LotChart({ r }: { r: ItemResult }) {
                 </span>
               )}
             </p>
+            {math && <p className="text-sm text-neutral-600">{math}</p>}
           </div>
         );
       })}

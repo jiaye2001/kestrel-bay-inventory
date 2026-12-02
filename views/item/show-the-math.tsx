@@ -89,7 +89,9 @@ export function WeekByWeek({ r }: { r: ItemResult }) {
                 key={w.start}
                 className={`border-b border-neutral-100 ${i >= from ? "text-neutral-600" : ""}`}
               >
-                <td className="whitespace-nowrap py-1 pr-3">{day(w.start)}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3">
+                  {day(w.start)}
+                </td>
                 <td className="pr-3">
                   {(r.demand.lastYearByWeek[i] ?? 0) > 0
                     ? num(r.demand.lastYearByWeek[i])

@@ -38,16 +38,44 @@ import {
   stuckLots,
   type ExpiresUnsold,
   expiresUnsold,
+  salesUntil,
 } from "./stuck";
 
-export * from "./types";
-export * from "./dates";
-export * from "./units";
-export * from "./stock";
-export * from "./demand";
-export * from "./incoming";
-export * from "./weeks";
-export * from "./stuck";
+// Named re-exports, not "export *": a script run with tsx loads this file as CommonJS,
+// where Node can't see names behind "export *" (D180).
+export type * from "./types";
+export { addDays, daysBetween, addMonths } from "./dates";
+export {
+  isFrozen,
+  isDead,
+  parsePackSize,
+  toSellUnits,
+  unitName,
+} from "./units";
+export { type StockLot, type Stock, latestSnapshot, stockFor } from "./stock";
+export {
+  type Demand,
+  type BookedLine,
+  isRealSale,
+  weeklyDemand,
+  bookedOrders,
+} from "./demand";
+export { type Incoming, type PhoneMatch, incomingFor } from "./incoming";
+export {
+  type Week,
+  type OrderPlan,
+  projectWeeks,
+  runOutDate,
+  shortBy,
+  orderPlan,
+} from "./weeks";
+export {
+  type StuckLots,
+  type ExpiresUnsold,
+  salesUntil,
+  stuckLots,
+  expiresUnsold,
+} from "./stuck";
 
 // ---------- Putting it together for one item ----------
 
@@ -81,6 +109,9 @@ export type ItemResult = {
   stuck: StuckLots;
   stuckValue: number;
   expiresUnsold: ExpiresUnsold;
+  // Expected sales from today up to each sellable lot's expiry date, oldest first: the
+  // numbers behind each lot's "N sell" in the lot chart (D182).
+  salesByExpiry: { date: string; qty: number }[];
   harborTooLong: { weeksOfCover: number | null } | null; // null weeks = stopped selling
   handledNote: Handled | null; // active "No order needed" note (7 days)
   handled: boolean; // Dana told the app something: a phone order or "No order needed" (D34)
@@ -267,6 +298,18 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     stuck,
     stuckValue: Math.round(stuckValue),
     expiresUnsold: expiresUnsold(stock, forecast, today),
+    salesByExpiry: [
+      ...new Set(
+        stock.sellable
+          .map((l) => l.expiryDate)
+          .filter((d): d is string => !!d && d >= today),
+      ),
+    ]
+      .sort()
+      .map((date) => ({
+        date,
+        qty: Math.round(salesUntil(forecast, today, date)),
+      })),
     harborTooLong,
     handledNote,
     handled,

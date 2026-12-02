@@ -82,7 +82,9 @@ export function MiniTable({
       <thead>
         <tr className="border-b border-neutral-300 text-left text-base text-neutral-800">
           {head.map((h, i) => (
-            <th key={i} className="py-1 font-semibold">
+            // Room between columns and under the header line, so a lot's date doesn't sit
+            // on the line or against Qty (D185).
+            <th key={i} className="py-1 pr-6 font-semibold">
               {h}
             </th>
           ))}
@@ -92,7 +94,7 @@ export function MiniTable({
         {rows.map((row, i) => (
           <tr key={i} className="border-b border-neutral-100 last:border-0">
             {row.map((c, j) => (
-              <td key={j} className="py-1 pr-2 align-top">
+              <td key={j} className="py-2 pr-6 align-top">
                 {c}
               </td>
             ))}
