@@ -11,7 +11,8 @@
     "report": "tsx --env-file=.env.local scripts/report.mts",
     "test": "vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "local-copy": "tsx --env-file=.env.local scripts/local-copy.mts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

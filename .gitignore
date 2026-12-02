@@ -46,3 +46,6 @@ CLAUDE.md
 
 # local editor/assistant settings
 .claude/
+
+# local copy of the imported tables for development (D186)
+/.local/

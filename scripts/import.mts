@@ -273,6 +273,9 @@ async function main() {
     ]),
   );
 
+  // Refresh the local copy that localhost reads, so it matches the new import (D186).
+  const { saveLocalCopy } = await import("../model/db");
+  console.log("Saved local copy:", await saveLocalCopy());
   console.log("Done.");
 }
 

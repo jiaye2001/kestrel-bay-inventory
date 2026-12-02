@@ -1,16 +1,32 @@
 // All of the app's SQL lives here (the one-time import, scripts/import.mts, has its own).
 // Plain queries, values passed as parameters (decision D8). This file only loads and
 // saves rows; the math is in calc.ts.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { neon } from "@neondatabase/serverless";
 import type { Data, Handled } from "./calc";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-// Postgres numeric comes back as text; make it a number.
-const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+// Local development reads the five imported BlueTide tables from a file, so testing on
+// localhost doesn't use Neon's monthly network allowance (D186). The live site (production)
+// always reads Neon. `handled` is always read from Neon, so what Dana types shows everywhere.
+// The file is written by `npm run import` and `npm run local-copy`, and is not committed.
+const LOCAL_COPY = join(process.cwd(), ".local", "bluetide-tables.json");
+const readsLocalCopy = () =>
+  process.env.NODE_ENV !== "production" && existsSync(LOCAL_COPY);
 
-export async function loadData(): Promise<Data> {
-  const [items, lots, pos, sales, customers, handled] = await Promise.all([
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Tables = {
+  items: Row[];
+  lots: Row[];
+  pos: Row[];
+  sales: Row[];
+  customers: Row[];
+};
+
+async function bluetideTables(): Promise<Tables> {
+  const [items, lots, pos, sales, customers] = await Promise.all([
     sql`select code, description, category, storage, pack_size, sell_uom, vendor_code, status from items`,
     sql`select snapshot_date::text, item_code, location, lot_no, qty, uom, expiry_date::text, received_date::text, unit_cost from inventory_lots`,
     sql`select po_no, item_code, order_date::text, expected_date::text, qty_ordered, qty_received, uom, status
@@ -18,6 +34,25 @@ export async function loadData(): Promise<Data> {
     sql`select order_date::text, ship_date::text, customer_code, customer_name, item_code, qty, unit_price, status
         from sales_lines where status in ('INVOICED', 'OPEN')`,
     sql`select code, type from customers`,
+  ]);
+  return { items, lots, pos, sales, customers };
+}
+
+// Saves the five tables to the local file (run after an import).
+export async function saveLocalCopy(): Promise<string> {
+  mkdirSync(dirname(LOCAL_COPY), { recursive: true });
+  writeFileSync(LOCAL_COPY, JSON.stringify(await bluetideTables()));
+  return LOCAL_COPY;
+}
+
+// Postgres numeric comes back as text; make it a number.
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export async function loadData(): Promise<Data> {
+  const [{ items, lots, pos, sales, customers }, handled] = await Promise.all([
+    readsLocalCopy()
+      ? (JSON.parse(readFileSync(LOCAL_COPY, "utf8")) as Tables)
+      : bluetideTables(),
     sql`select id, item_code, kind, qty, order_date::text, note, handled_on::text, rejected_pos from handled`,
   ]);
   return {
