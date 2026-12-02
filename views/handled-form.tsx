@@ -20,6 +20,7 @@ type Props = {
   vendorName: string; // "Bien Xanh"
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
+  suggested: number; // what the app says to order; any amount is fine (D112)
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
   canOrder: boolean; // false for old-system, discontinued and Stock to clear items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
@@ -181,7 +182,7 @@ function Dialog(props: Props & { onClose: () => void }) {
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1 text-sm">
-                <span className="sr-only">How many {entryUnit}</span>
+                <span className="mb-1 block text-neutral-700">How many</span>
                 <input
                   type="number"
                   min={1}
@@ -198,7 +199,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                 />
               </label>
               {props.lbPerCase !== null ? (
-                <label className="text-sm">
+                <label className="flex flex-col justify-end text-sm">
                   <span className="sr-only">Unit</span>
                   <select
                     value={entryUnit}
@@ -207,20 +208,22 @@ function Dialog(props: Props & { onClose: () => void }) {
                       setError("");
                       setConfirmBig(false);
                     }}
-                    className="h-full rounded-md bg-white px-2 text-base text-neutral-700 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                    className="rounded-md bg-white px-2 py-2 text-base text-neutral-700 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
                   >
                     <option value={props.unit}>{props.unit}</option>
                     <option value={otherUnit}>{otherUnit}</option>
                   </select>
                 </label>
               ) : (
-                <span className="self-center text-base text-neutral-500">
+                <span className="self-end pb-2 text-base text-neutral-500">
                   {props.unit}
                 </span>
               )}
             </div>
             <label className="text-sm">
-              <span className="sr-only">Day you ordered</span>
+              <span className="mb-1 block text-neutral-700">
+                Day you ordered
+              </span>
               <input
                 type="date"
                 max={props.today}
@@ -232,6 +235,12 @@ function Dialog(props: Props & { onClose: () => void }) {
                 className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
             </label>
+            {props.suggested > 0 && (
+              <p className="col-span-2 -mt-1 text-sm text-neutral-600">
+                Suggested: {props.suggested.toLocaleString("en-US")}{" "}
+                {props.unit}. Enter what you actually ordered.
+              </p>
+            )}
             {converted && entered > 0 && (
               <p className="col-span-2 text-sm text-neutral-600">
                 ={" "}
@@ -246,6 +255,9 @@ function Dialog(props: Props & { onClose: () => void }) {
             {arrival && (
               <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
                 Arrives around <b>{day(arrival)}</b>
+                <span className="text-neutral-600">
+                  (ordered + {props.leadWeeks} weeks)
+                </span>
                 <InfoTip text="When the real PO shows up in BlueTide, it replaces this." />
               </p>
             )}
@@ -264,7 +276,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                   ? `Called ${props.vendorName}, confirming by email`
                   : props.stuck
                     ? "Sold 60 of 100 at a discount, dumping the rest"
-                    : "Thrown out, waiting for the write-off in BlueTide"
+                    : "e.g. Bought 80 cases from another supplier"
               }
               className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
             />
@@ -285,7 +297,11 @@ function Dialog(props: Props & { onClose: () => void }) {
             right? Press Save again to confirm.
           </p>
         )}
-        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
 
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -299,7 +315,13 @@ function Dialog(props: Props & { onClose: () => void }) {
             disabled={saving}
             className="rounded-lg bg-navy-800 disabled:opacity-60 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 hover:bg-navy-900 active:scale-[0.98]"
           >
-            {saving ? "Saving…" : confirmBig ? "Yes, save" : "Save"}
+            {saving
+              ? "Saving…"
+              : confirmBig
+                ? "Yes, save"
+                : kind === "ordered"
+                  ? "Save and count it"
+                  : "Save"}
           </button>
         </div>
       </div>
