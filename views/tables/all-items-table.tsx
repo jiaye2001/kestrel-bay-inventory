@@ -104,7 +104,9 @@ function itemRow(r: AllItemRow): TableRow {
           {r.outlook}
         </span>
       ),
-      r.category === OLD ? "—" : r.region,
+      // The full vendor name, as in the other tables, so the find box's "vendor" is
+      // something Dana can see (D189).
+      r.vendor,
     ],
   };
 }
@@ -113,7 +115,7 @@ function itemRow(r: AllItemRow): TableRow {
 // of type: easier than thinking of a word (D45). No intro line: the title, the search box and
 // the buttons say it (D86).
 export function AllItemsTable(props: FinderProps) {
-  const [sort, setSort] = useState<"name" | "action">("action");
+  const [sort, setSort] = useState<"name" | "action" | "vendor">("action");
   const counts = new Map<string, number>();
   for (const r of props.rows)
     counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
@@ -126,7 +128,15 @@ export function AllItemsTable(props: FinderProps) {
         : b[1] - a[1] || a[0].localeCompare(b[0]),
   );
   const filtered = filterItems(props.rows, props.filter, props.category);
-  const shown = sort === "action" ? [...filtered].sort(byAction) : filtered;
+  // Vendor: one vendor's items together, most urgent first inside it, for a call (D189).
+  const shown =
+    sort === "action"
+      ? [...filtered].sort(byAction)
+      : sort === "vendor"
+        ? [...filtered].sort(
+            (a, b) => a.vendor.localeCompare(b.vendor) || byAction(a, b),
+          )
+        : filtered;
   // Old items stay in the list, under their own small heading at the bottom (D87).
   const current = shown.filter((r) => r.category !== OLD);
   const old = shown.filter((r) => r.category === OLD);
@@ -139,12 +149,12 @@ export function AllItemsTable(props: FinderProps) {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {/* Phone: the box gets its own line, Sort goes under it. Laptop: a box sized for a
             name, with Sort right next to it, not pushed to the far edge (D96). */}
-        <label className="relative w-full sm:w-[28rem]">
+        <label className="relative w-full sm:w-[32rem]">
           <span className="sr-only">Find any item</span>
           <input
             value={props.filter}
             onChange={(e) => props.setFilter(e.target.value)}
-            placeholder="Find any item: code, name or vendor, e.g. 16/20"
+            placeholder="Find any item: code, name or vendor, e.g. 16/20, Bien Xanh"
             className="w-full rounded-md py-2 pl-3 pr-10 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
           />
           {/* Clear sits inside the box it clears, as in any search box (D128). */}
@@ -166,6 +176,7 @@ export function AllItemsTable(props: FinderProps) {
           options={[
             { value: "action", label: "Status" },
             { value: "name", label: "A–Z" },
+            { value: "vendor", label: "Vendor" },
           ]}
         />
       </div>
@@ -204,13 +215,13 @@ export function AllItemsTable(props: FinderProps) {
           <Table
             head={[
               { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
-              { label: "Item", width: "w-[22%]" },
+              { label: "Item", width: "w-[21%]" },
               // Forecast gets the room so its sentence fits one line and rows stay even (D119, D128).
               { label: "Status", width: "w-[11%]" },
               { label: "On hand", info: ON_HAND_TIP, width: "w-[10%]" },
               { label: "On order", info: ON_ORDER_TIP, width: "w-[10%]" },
-              { label: "Forecast", wideOnPhone: true, width: "w-[27%]" },
-              { label: "From", underNameOnPhone: true },
+              { label: "Forecast", wideOnPhone: true, width: "w-[24%]" },
+              { label: "Vendor", underNameOnPhone: true },
             ]}
             groups={[
               {
