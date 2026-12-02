@@ -1,12 +1,12 @@
 "use client";
 // Dana's Monday screen: the two to-do lists with their counts (Runs out soon, Stock to clear),
-// a side column (find, vendors, done), and full tables one click away.
+// a side column on the left (run-out calendar, find an item), and full tables one click away.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { plainName } from "./item-name";
 import InfoTip from "./info-tip";
 import { SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
-import { addDays, day, dayYear, longDay, num } from "./format";
+import { addDays, day, dayRange, dayYear, longDay, num } from "./format";
 import type {
   AllItemRow,
   HandledRow,
@@ -16,13 +16,8 @@ import type {
   StuckRow,
 } from "@/views/rows";
 import { WAS_DUE_TIP } from "./tips";
-import {
-  DoneSection,
-  TodoSection,
-  VendorsPanel,
-  type TodoItem,
-  type Vendor,
-} from "./todo-list";
+import { SlideOpen } from "./slide-open";
+import { TodoSection, RunOutCalendar, type TodoItem } from "./todo-list";
 
 // The full tables, one click away from the overview.
 type TableView = "order" | "late" | "stuck" | "all";
@@ -44,20 +39,22 @@ const extraByVendor = [...new Set(regions.map((v) => v.extraWeeks))]
       `${w}${i === 0 ? (w === 1 ? " week" : " weeks") : ""} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`,
   )
   .join(", ");
-const ON_ORDER_TIP = "Next delivery we count on. Late orders aren't counted.";
-const ON_HAND_TIP = "Stock we can sell. Expired stock isn't counted.";
+const ON_ORDER_TIP =
+  "Next delivery counted in stock. Late orders are not counted.";
+const ON_HAND_TIP = "Sellable stock. Expired stock isn't counted.";
 
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
 const makeInfo = (sixMonthLine: string) => ({
-  arrives: `Uses real lead times: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
-  orderAtLeast: `The least to order: it lasts through the lead time plus extra in case it's late (${extraByVendor}). To order for longer, the item page shows what each extra week adds.`,
+  arrives: `Today plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}).`,
+  orderAtLeast: `Minimum order: covers the lead time plus extra stock (${extraByVendor}). The item page shows what each further week needs.`,
   wasDue: WAS_DUE_TIP,
-  ourEstimate:
-    "Order date plus the vendor's real lead time. When it will really land is unknown.",
+  ourEstimate: `Order date plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}). Actual arrival date is unknown.`,
   runsOut:
-    "Counts only stock we can sell, plus orders on the way. Late orders aren't counted.",
+    "Counts only sellable stock, plus orders on the way. Late orders aren't counted.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
-  expiresOn: "The day the first unsold batch expires.",
+  expiresOn:
+    "From the first to the last lot that won't sell in time. The item page shows each lot.",
+  underSix: `Expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}, so it can't be sold at full price. "Soon": more cross that line before they sell. The item page shows each lot's date.`,
 });
 type Info = ReturnType<typeof makeInfo>;
 
@@ -74,7 +71,6 @@ export default function MondayScreen(props: {
   handled: HandledRow[];
   allItems: AllItemRow[];
   sixMonthLine: string; // ISO date, worked out on the server
-  vendors: Vendor[];
 }) {
   const INFO = makeInfo(props.sixMonthLine);
   // D44: one screen first, details on demand. Each view has its own address (/?view=stuck),
@@ -104,22 +100,30 @@ export default function MondayScreen(props: {
   const runsOutTodo = [...todo(props.runsOut)].sort((a, b) =>
     (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"),
   );
-  const lateTodo = todo(props.lateOrder);
+  const lateTodoRows = todo(props.lateOrder);
+  // Every late PO, at-risk first (rows.ts already sorts them), for the card's second view.
+  const lateTodo = todo(props.latePos);
+  const [cardView, setCardView] = useState<"runs" | "late">("runs");
   // Late orders join the run-out list, so whatever runs out first is on top (D54, D55).
   const runOutSoon: (TodoItem & { runsOut: string | null })[] = [
     ...runsOutTodo.map((r) => ({ ...runsOutTodoItem(r), runsOut: r.runsOut })),
-    ...lateTodo.map((r) => ({ ...lateTodoItem(r), runsOut: r.runsOut })),
+    ...lateTodoRows.map((r) => ({ ...lateTodoItem(r), runsOut: r.runsOut })),
   ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
+  // Expired stock is stock to clear too, so it keeps its own rows and the count matches the
+  // list (D126, undoes D124's one-line summary).
   const stuckShown = stuckTodo.slice(0, STUCK_ON_CARD);
   const stuckRest = stuckTodo.length - stuckShown.length;
-  // Everything Dana told the app, even when it already fixed the item (a phone order can turn it OK).
-  const done = props.handled.map((r) => ({
-    code: r.code,
-    name: r.name,
-    // Short enough for one line in the side column: "No order · until Nov 23" (D83).
-    said: r.until ? `No order · until ${day(r.until)}` : r.said,
-    note: r.note,
-  }));
+  // What Dana already marked handled leaves the card; a line under the card says how many
+  // and opens the table, where they sit under Done (D134, replaces the Done panel).
+  const handledRunsOut =
+    props.runsOut.filter((r) => r.handled).length +
+    props.lateOrder.filter((r) => r.handled).length;
+  const handledStuck = props.stuck.filter((r) => r.handled).length;
+  const handledLate = props.latePos.filter((r) => r.handled).length;
+  // Plain text, not a second link to the same table (D135).
+  const handledNote = (n: number) => (
+    <p className="w-full text-sm text-neutral-600">{n} marked handled</p>
+  );
 
   const titles: Record<TableView, { label: string }> = {
     order: { label: "Runs out soon" },
@@ -161,64 +165,119 @@ export default function MondayScreen(props: {
       <main className="mx-auto max-w-[1440px] px-4 sm:px-6 pb-3 pt-6">
         {view === "overview" ? (
           <div key="overview" className="fade-in">
-            {/* Laptop: Dana's two questions on the left (one list each), the side
-                column on the right. Smaller screens: everything stacks (D56, D59, D81). */}
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-              <div>
-                {/* A to-do list: the date first, then one thing to do (D55). The count sits
-                    on the list's own title, so it can't read as a different thing (D93). */}
-                <div className="grid items-start gap-4 lg:grid-cols-2">
-                  <TodoSection
-                    title="Runs out soon"
-                    count={runOutSoon.length}
-                    empty="Nothing will run out before a new order could get here."
-                    items={runOutSoon}
-                    footer={
-                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {/* Laptop: the side column sits left, so the calendar is right next to Runs out soon;
+                the two cards keep their width, so it stays one screen (D129, D132, after trying
+                four columns in D131). Phone and smaller screens keep DOM order: the two lists
+                Dana acts on first, then the tools. */}
+            <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[19rem_minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="xl:col-start-2 xl:row-start-1">
+                {/* A switch on the card: Runs out soon is the default and never loses a risk
+                    (the late-PO item stays first, with its tag); Late orders lists every late
+                    PO for chasing the vendor (D147). */}
+                <TodoSection
+                  title="Runs out soon"
+                  heading={
+                    <CardSwitch
+                      value={cardView}
+                      onChange={setCardView}
+                      options={[
+                        {
+                          value: "runs",
+                          label: "Runs out soon",
+                          count: runOutSoon.length,
+                        },
+                        {
+                          value: "late",
+                          label: "Late orders",
+                          count: lateTodo.length,
+                        },
+                      ]}
+                    />
+                  }
+                  viewKey={cardView}
+                  empty={
+                    cardView === "runs"
+                      ? "Nothing will run out before a new order could get here."
+                      : "No late orders."
+                  }
+                  items={
+                    cardView === "runs" ? runOutSoon : lateTodo.map(latePoItem)
+                  }
+                  footer={
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {cardView === "runs" ? (
                         <SeeAll
                           onClick={() => setView("order")}
-                          label="See the order table →"
+                          label="See all items running out →"
                         />
-                        {props.latePos.length > 0 && (
-                          <SeeAll
-                            onClick={() => setView("late")}
-                            label="See all late orders →"
-                          />
-                        )}
-                      </div>
-                    }
-                  />
-                  <TodoSection
-                    title="Stock to clear"
-                    count={stuckTodo.length}
-                    empty="Nothing to clear right now."
-                    items={stuckShown.map((r, i) => ({
-                      ...stuckTodoItem(r),
-                      groupStart:
-                        r.dateLabel === "expired" &&
-                        stuckShown[i - 1]?.dateLabel !== "expired"
-                          ? "Already expired"
-                          : undefined,
-                    }))}
-                    footer={
+                      ) : (
+                        <SeeAll
+                          onClick={() => setView("late")}
+                          label="See the late orders table →"
+                        />
+                      )}
+                      {cardView === "runs"
+                        ? handledRunsOut > 0 && handledNote(handledRunsOut)
+                        : handledLate > 0 && handledNote(handledLate)}
+                    </div>
+                  }
+                />
+              </div>
+              <div className="xl:col-start-3 xl:row-start-1">
+                <TodoSection
+                  title="Stock to clear"
+                  count={stuckTodo.length}
+                  empty="Nothing to clear right now."
+                  items={stuckShown
+                    .filter((r) => r.dateLabel !== "expired")
+                    .map(stuckTodoItem)}
+                  // Expired stock is stock to clear too, so it stays on the card and in the
+                  // count, folded into one line that opens in place (D126).
+                  folded={(() => {
+                    const expired = stuckShown.filter(
+                      (r) => r.dateLabel === "expired",
+                    );
+                    return expired.length === 0
+                      ? undefined
+                      : {
+                          label: `${expired.length} already expired · ${num(expired.reduce((s, r) => s + r.expired, 0))} cases to dump`,
+                          items: expired.map((r) => ({
+                            ...stuckTodoItem(r),
+                            compact: true,
+                            action: `Dump ${num(r.expired)} ${r.unit}`,
+                          })),
+                        };
+                  })()}
+                  footer={
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
                       <SeeAll
                         onClick={() => setView("stuck")}
-                        label={`${stuckRest > 0 ? `Showing ${stuckShown.length} of ${stuckTodo.length} · ` : ""}See the full table →`}
+                        label={`${stuckRest > 0 ? `Showing ${stuckShown.length} of ${stuckTodo.length} · ` : ""}See all stock to clear →`}
                       />
-                    }
-                  />
-                </div>
+                      {handledStuck > 0 && handledNote(handledStuck)}
+                    </div>
+                  }
+                />
               </div>
-              {/* Side column: find an item, what's already handled, who to call (D61, D81). */}
-              <aside className="grid content-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
+              <aside className="grid content-start gap-4 lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:col-start-1 xl:row-start-1 xl:grid-cols-1">
+                <RunOutCalendar
+                  today={props.today}
+                  items={runOutSoon
+                    .filter((t) => t.runsOut)
+                    .map((t) => ({
+                      code: t.code,
+                      name: t.name,
+                      date: t.runsOut!,
+                      late: !!t.late,
+                    }))}
+                />
+
                 <FindItem
                   rows={props.allItems}
                   filter={allFilter}
                   setFilter={setAllFilter}
                   onSeeAll={() => setView("all")}
                 />
-                <DoneSection items={done} />
-                <VendorsPanel vendors={props.vendors} />
               </aside>
             </div>
           </div>
@@ -252,8 +311,6 @@ export default function MondayScreen(props: {
                 rows={props.runsOut}
                 INFO={INFO}
                 late={props.lateOrder}
-                latePoCount={props.latePos.length}
-                onSeeLate={() => setView("late")}
               />
             )}
             {view === "late" && <LateTable rows={props.latePos} INFO={INFO} />}
@@ -339,7 +396,7 @@ function SeeAll({ onClick, label }: { onClick: () => void; label: string }) {
     // A quiet link, not a button: it isn't the main thing to do on this screen (D57).
     <button
       onClick={onClick}
-      className="text-base text-navy-600 hover:underline"
+      className="text-left text-base text-navy-600 hover:underline"
     >
       {label}
     </button>
@@ -366,11 +423,61 @@ function lateTodoItem(r: LateRow): TodoItem {
     ...dateTile(r.runsOut),
     tone: "red", // everything on this list needs action today (D55)
     action: r.action,
-    sub: r.actionSub,
+    // "or buy about 538 from another supplier" is in the table and on the item page (D126).
     // The vendor's first question is "which PO?", so it's on the row, not behind a hover (D104).
     detail: `${r.po} · ${num(r.poQty)} ${r.unit}`,
     late: true,
   };
+}
+
+// A late PO on the card's Late orders view: BlueTide's date in the tile (red when the item
+// runs out without it), the PO, and the risk in plain words (D147).
+function latePoItem(r: LatePoRow): TodoItem {
+  return {
+    code: r.code,
+    name: r.name,
+    ...dateTile(r.poDue),
+    tone: r.itemRunsOut ? "red" : "gray",
+    action: `${r.po} · ${num(r.qty)} ${r.unit}`,
+    detail: r.itemRunsOut
+      ? `Runs out ${day(r.itemRunsOut)} without it`
+      : "Not at risk",
+    detailTone: r.itemRunsOut ? "red" : undefined,
+  };
+}
+
+// Two buttons in a card header; the picked one looks raised (D147).
+function CardSwitch<T extends string>(props: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; count: number }[];
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Show"
+      className="inline-flex rounded-lg bg-neutral-100 p-1"
+    >
+      {props.options.map((o) => {
+        const on = o.value === props.value;
+        return (
+          <button
+            key={o.value}
+            onClick={() => props.onChange(o.value)}
+            aria-pressed={on}
+            className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-base transition-colors ${on ? "bg-white font-semibold text-navy-900 shadow-sm" : "text-neutral-700 hover:text-navy-900"}`}
+          >
+            {o.label}
+            <span
+              className={`rounded-full px-2 text-sm tabular-nums ${on ? "bg-navy-50 text-navy-800 ring-1 ring-navy-100" : "text-neutral-600"}`}
+            >
+              {o.count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 // "Thu / Nov 26 / 2026": the year matters once dates cross into next year (Feb 10, 2027) (D64).
@@ -378,10 +485,7 @@ function dateTile(iso: string | null) {
   if (!iso) return { tile: "—" };
   const d = new Date(iso + "T00:00:00Z");
   return {
-    tileTop: d.toLocaleDateString("en-US", {
-      weekday: "short",
-      timeZone: "UTC",
-    }),
+    // No weekday: the calendar shows it, and both cards' tiles now match (D129).
     tile: day(iso),
     // The year only when it isn't this year, so 2027 stands out (D76).
     tileBottom:
@@ -436,7 +540,7 @@ function SelectBox<T extends string>(props: {
       <select
         value={props.value}
         onChange={(e) => props.onChange(e.target.value as T)}
-        className="rounded-md bg-white px-2 py-2 text-base text-navy-800 sm:py-1 sm:text-sm ring-1 ring-neutral-300 transition-colors hover:ring-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
+        className="select-box min-h-10 rounded-md border border-neutral-400 py-1.5 pl-3 text-base text-navy-900 transition-colors hover:border-navy-600 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
       >
         {props.options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -452,23 +556,27 @@ function ItemLink({
   code,
   name,
   handled,
+  showCode = true,
 }: {
   code: string;
   name: string;
   handled?: string | null;
+  showCode?: boolean; // All items has its own Code column (D124)
 }) {
   return (
     <span>
       {/* Name first, code small: the same as the to-do lists (D57). */}
       <Link
         href={`/item/${encodeURIComponent(code)}`}
-        className="font-medium text-navy-800 hover:underline"
+        className="text-navy-800 hover:underline"
       >
         {name}
       </Link>
-      <span className="ml-2 whitespace-nowrap text-sm text-neutral-700">
-        {code}
-      </span>
+      {showCode && (
+        <span className="ml-2 whitespace-nowrap text-sm text-neutral-700">
+          {code}
+        </span>
+      )}
       {/* Green = something Dana told the app (same green as the item page). */}
       {handled && (
         <span className="mt-0.5 block w-fit rounded bg-green-50 px-1.5 py-0.5 text-sm text-green-800 ring-1 ring-green-200">
@@ -507,15 +615,15 @@ function doThisLine(r: RunsOutRow): string | null {
   const gap = `${day(r.runsOut)} – ${day(addDays(r.gapEnds, -1))}`;
   if (r.orderAtLeast > 0)
     return r.showGap
-      ? `plus buy ~${num(r.missedBefore)} ${r.unit} elsewhere for ${gap}`
+      ? `plus about ${num(r.missedBefore)} ${r.unit} from another supplier for ${gap}`
       : // "in time" only when it truly is: LOB-MEAT lands the day after it runs out, a gap
         // too small to list (under a day of sales), so it just says when it lands.
         // Say a small gap honestly, even when it's too small to buy for (D106).
         r.runsOut && r.earliestArrival <= r.runsOut
-        ? `Lands ${day(r.earliestArrival)}, in time`
-        : `Lands ${day(r.earliestArrival)}, ${daysAfter(r.runsOut, r.earliestArrival)} after it runs out`;
+        ? `Arrives ${day(r.earliestArrival)}, in time`
+        : `Arrives ${day(r.earliestArrival)}, ${daysAfter(r.runsOut, r.earliestArrival)} after it runs out`;
   if (r.coveredBy)
-    return `to last until ${day(r.coveredBy.lands)}, when the ${num(r.coveredBy.qty)} on order land. No new order needed through ${day(r.planUntil)}.`;
+    return `until the ${num(r.coveredBy.qty)} on order arrive ${day(r.coveredBy.lands)}. No new order needed through ${day(r.planUntil)}.`;
   return null;
 }
 
@@ -538,15 +646,11 @@ type OrderTableRow = {
 function RunsOutTable({
   rows,
   late,
-  latePoCount,
   INFO,
-  onSeeLate,
 }: {
   INFO: Info;
   rows: RunsOutRow[];
   late: LateRow[];
-  latePoCount: number;
-  onSeeLate: () => void;
 }) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
   const all: OrderTableRow[] = [
@@ -558,7 +662,7 @@ function RunsOutTable({
       runsOut: r.runsOut,
       late: false,
       // No new order suggested: a date here only clashed with the PO on the way (D103).
-      arrives: r.orderAtLeast > 0 ? day(r.earliestArrival) : "None in time",
+      arrives: r.orderAtLeast > 0 ? day(r.earliestArrival) : "Not in time",
       action: r.orderAtLeast > 0 ? `${r.action} today` : r.action,
       line: doThisLine(r),
     })),
@@ -572,7 +676,7 @@ function RunsOutTable({
       // What a new order would do if the late one never comes (D109).
       arrives: day(r.earliestArrival),
       action: r.action,
-      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order at least ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} ${r.unit} elsewhere` : ""}`,
+      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it does not arrive, ${r.orderAtLeast > 0 ? `order at least ${num(r.orderAtLeast)} ${r.unit} and ` : ""}buy about ${num(r.missedBefore)} from another supplier` : ""}`,
     })),
   ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const toGroups = (list: OrderTableRow[]): TableGroup[] =>
@@ -582,8 +686,17 @@ function RunsOutTable({
         rows: rs.map((r) => ({
           key: r.code,
           cells: [
+            // Item code first in every table, like All items (D130).
+            <span key="c" className="whitespace-nowrap pr-4 text-neutral-700">
+              {r.code}
+            </span>,
             <span key="i">
-              <ItemLink code={r.code} name={r.name} handled={r.handled} />
+              <ItemLink
+                code={r.code}
+                name={r.name}
+                handled={r.handled}
+                showCode={false}
+              />
               {r.late && (
                 <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-sm text-yellow-900 ring-1 ring-yellow-300">
                   late order
@@ -626,29 +739,24 @@ function RunsOutTable({
         head={[
           // A date needs little room; the sentence under Do this needs the most (D105).
           // Wider Arrives column for the bigger text (D119), so its header doesn't touch Do this.
-          { label: "Item", width: "w-[24%]" },
-          { label: "Runs out", info: INFO.runsOut, width: "w-[10%]" },
+          { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
+          { label: "Item", width: "w-[18%]" },
+          { label: "Runs out", info: INFO.runsOut, width: "w-[9%]" },
           {
-            label: "Arrives if ordered today",
+            // "ETA", like App ETA in Late orders: both are order date + real lead time (D140).
+            label: "ETA if ordered today",
             info: INFO.arrives,
             width: "w-[18%]",
           },
           {
-            label: "Do this",
+            label: "Action",
             info: INFO.orderAtLeast,
-            width: "w-[30%]",
+            width: "w-[28%]",
             wideOnPhone: true,
           },
           { label: "Vendor" },
         ]}
       />
-      {latePoCount > 0 && (
-        <p className="mt-4 text-base">
-          <button onClick={onSeeLate} className="text-navy-600 hover:underline">
-            See all late orders →
-          </button>
-        </p>
-      )}
     </>
   );
 }
@@ -737,7 +845,17 @@ function itemRow(r: AllItemRow): TableRow {
   return {
     key: r.code,
     cells: [
-      <ItemLink key="i" code={r.code} name={r.name} handled={r.handled} />,
+      // The item code first, like BlueTide and Excel: it's the one unique key (D124, D125).
+      <span key="c" className="whitespace-nowrap pr-4 text-neutral-700">
+        {r.code}
+      </span>,
+      <ItemLink
+        key="i"
+        code={r.code}
+        name={r.name}
+        handled={r.handled}
+        showCode={false}
+      />,
       <StatusTag key="s" status={r.status} />,
       <span key="o">
         {num(r.onHand)} {r.unit}
@@ -747,7 +865,33 @@ function itemRow(r: AllItemRow): TableRow {
           </span>
         )}
       </span>,
-      r.onOrder,
+      // A number first, like On hand; the date (gray) or "late" (yellow) on a small line (D128).
+      r.onOrder === null ? (
+        "—"
+      ) : (
+        <span key="p">
+          {r.onOrder.qty > 0 ? (
+            <>
+              {num(r.onOrder.qty)}
+              {r.onOrder.next && (
+                <span className="block text-sm text-neutral-600">
+                  {day(r.onOrder.next)}
+                </span>
+              )}
+              {r.onOrder.late > 0 && (
+                <span className="block text-sm text-yellow-800">
+                  +{num(r.onOrder.late)} late
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              {num(r.onOrder.late)}
+              <span className="block text-sm text-yellow-800">late</span>
+            </>
+          )}
+        </span>
+      ),
       // Old items sit under their own heading, and Status already says "Not selling" or
       // "OK": don't repeat them here. Only problems get words (D89, D97).
       (r.category === OLD && r.status !== "stuck") ||
@@ -785,7 +929,6 @@ function ItemFinder(props: FinderProps) {
   // Old items stay in the list, under their own small heading at the bottom (D87).
   const current = shown.filter((r) => r.category !== OLD);
   const old = shown.filter((r) => r.category === OLD);
-  const active = props.filter.trim() !== "" || props.category !== null;
   const narrowed =
     props.filter.trim() !== "" ||
     (props.category !== null && props.category !== ALL);
@@ -795,14 +938,25 @@ function ItemFinder(props: FinderProps) {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {/* Phone: the box gets its own line, Sort goes under it. Laptop: a box sized for a
             name, with Sort right next to it, not pushed to the far edge (D96). */}
-        <label className="w-full sm:w-[28rem]">
+        <label className="relative w-full sm:w-[28rem]">
           <span className="sr-only">Find any item</span>
           <input
             value={props.filter}
             onChange={(e) => props.setFilter(e.target.value)}
             placeholder="Find any item: code, name or vendor, e.g. 16/20"
-            className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+            className="w-full rounded-md py-2 pl-3 pr-10 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
           />
+          {/* Clear sits inside the box it clears, as in any search box (D128). */}
+          {props.filter !== "" && (
+            <button
+              type="button"
+              onClick={() => props.setFilter("")}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-xl leading-none text-neutral-600 hover:bg-neutral-100 hover:text-navy-900"
+            >
+              ×
+            </button>
+          )}
         </label>
         <SelectBox
           label="Sort"
@@ -813,17 +967,6 @@ function ItemFinder(props: FinderProps) {
             { value: "name", label: "A–Z" },
           ]}
         />
-        {active && (
-          <button
-            onClick={() => {
-              props.setFilter("");
-              props.setCategory(null);
-            }}
-            className="rounded-md px-3 py-2 text-base text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
-          >
-            Clear
-          </button>
-        )}
       </div>
       <div
         className="mt-4 flex flex-wrap gap-2"
@@ -859,12 +1002,13 @@ function ItemFinder(props: FinderProps) {
         <div className="mt-5">
           <Table
             head={[
-              { label: "Item" },
-              // Outlook gets the room: its sentences wrapped to three lines at the bigger text (D119).
-              { label: "Status", width: "w-[13%]" },
-              { label: "On hand", info: ON_HAND_TIP, width: "w-[11%]" },
-              { label: "On order", info: ON_ORDER_TIP, width: "w-[11%]" },
-              { label: "Outlook", wideOnPhone: true, width: "w-[24%]" },
+              { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
+              { label: "Item", width: "w-[24%]" },
+              // Forecast gets the room so its sentence fits one line and rows stay even (D119, D128).
+              { label: "Status", width: "w-[11%]" },
+              { label: "On hand", info: ON_HAND_TIP, width: "w-[10%]" },
+              { label: "On order", info: ON_ORDER_TIP, width: "w-[8%]" },
+              { label: "Forecast", wideOnPhone: true, width: "w-[27%]" },
               { label: "From", underNameOnPhone: true },
             ]}
             groups={[
@@ -914,17 +1058,24 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
             rows: list.map((r) => ({
               key: r.key,
               cells: [
+                <span
+                  key="c"
+                  className="whitespace-nowrap pr-4 text-neutral-700"
+                >
+                  {r.code}
+                </span>,
                 <ItemLink
                   key="i"
                   code={r.code}
                   name={r.name}
                   handled={r.handled}
+                  showCode={false}
                 />,
                 <span key="p" className="whitespace-nowrap">
                   {r.po} · {num(r.qty)} {r.unit}
                 </span>,
-                day(r.estimate),
                 day(r.poDue),
+                day(r.estimate),
                 // This table mixes at-risk and safe orders, so the at-risk one gets the
                 // Monday screen's red (D80, D114).
                 r.itemRunsOut ? (
@@ -943,11 +1094,17 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
         ]}
         head={[
           // Dates need little room; the PO line stays on one line (D114).
-          { label: "Item", width: "w-[28%]" },
-          { label: "Late order", width: "w-[20%]" },
-          { label: "We estimated", info: INFO.ourEstimate, width: "w-[12%]" },
-          { label: "BlueTide said", info: INFO.wasDue, width: "w-[12%]" },
-          { label: "Without it", width: "w-[13%]" },
+          { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
+          { label: "Item", width: "w-[20%]" },
+          { label: "Late order", width: "w-[18%]" },
+          // The vendor's date first, then the app's, each saying whose it is (D121).
+          {
+            label: "BlueTide date",
+            info: INFO.wasDue,
+            width: "w-[12%]",
+          },
+          { label: "App ETA", info: INFO.ourEstimate, width: "w-[11%]" },
+          { label: "If it does not arrive", width: "w-[15%]" },
           { label: "Vendor" },
         ]}
       />
@@ -957,21 +1114,65 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
 
 // "1,350 under 6 months · sell ~773 at a discount now": the line is already crossed, so the
 // discount starts today, whatever the Waste starts date says (D100, D101).
-function sixMonthLine(r: StuckRow): string | null {
-  if (r.underSix === 0 && r.soonUnderSix === 0) return null;
-  const inside =
-    r.underSix > 0
-      ? `${num(r.underSix)} under ${SIX_MONTH_LINE_MONTHS} months${r.soonUnderSix > 0 ? `, ${num(r.soonUnderSix)} more soon` : ""}`
-      : `${num(r.soonUnderSix)} under ${SIX_MONTH_LINE_MONTHS} months soon`;
+// The second line under What's wrong: why it will expire, or what to do about it (D122).
+function stuckSecondLine(r: StuckRow): string | null {
+  if (r.reason) return r.reason;
   const sell = r.underSix + r.soonUnderSix - r.expiresUnsold.qty;
-  return sell > 0 ? `${inside} · sell ~${num(sell)} at a discount now` : inside;
+  return sell > 0 ? `Discount about ${num(sell)} now` : null;
+}
+
+// Under 6 months left, numbers only so they compare down the column (D122):
+// "1,350", "380 / +320 from Nov 30", "60 from Feb 17".
+// Plain numbers: two chip colours with no legend read as noise (D125).
+const CHIP = "inline-block rounded px-2 py-0.5 text-base tabular-nums ring-1";
+const CHIP_HARBOR = `${CHIP} bg-navy-50 text-navy-800 ring-navy-100`;
+
+function underSixCell(r: StuckRow): React.ReactNode {
+  if (r.underSix === 0 && r.soonUnderSix === 0) return "—";
+  return (
+    <span key="u" className="tabular-nums">
+      {r.underSix > 0 && <span className="block">{num(r.underSix)}</span>}
+      {r.soonUnderSix > 0 && (
+        <span
+          className={
+            r.underSix > 0 ? "block text-sm text-neutral-700" : "block"
+          }
+        >
+          {r.underSix > 0 ? "+" : ""}
+          {num(r.soonUnderSix)} soon
+        </span>
+      )}
+    </span>
+  );
+}
+
+// "1,050 at Harbor" as the Monday screen's chip (it costs money every month); own
+// warehouses as plain text; how long it has sat at Harbor in small gray (D123).
+function whereCell(r: StuckRow): React.ReactNode {
+  return (
+    <span key="w" className="flex flex-col items-start gap-1">
+      {r.where.map((p) => (
+        <span key={p.place}>
+          <span className={p.harbor ? CHIP_HARBOR : ""}>
+            {num(p.qty)} at {p.place}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 // Stock about to be lost comes first, by the day the loss starts; stock that already
 // expired follows (D77).
 function bySoonestLoss(a: StuckRow, b: StuckRow) {
   const rank = (r: StuckRow) =>
-    r.dateLabel === "loss from" ? 0 : r.dateLabel === "expired" ? 1 : 2;
+    r.dateLabel === "loss from"
+      ? r.expired > 0
+        ? 0 // the loss already started (SAL-POR8: 60 expired), so it comes first (D122)
+        : 1
+      : r.dateLabel === "expired"
+        ? 2
+        : 3;
   return rank(a) - rank(b) || a.dateOn.localeCompare(b.dateOn);
 }
 
@@ -1018,44 +1219,64 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
       rows: rs.map((r) => ({
         key: r.code,
         cells: [
+          <span key="c" className="whitespace-nowrap pr-4 text-neutral-700">
+            {r.code}
+          </span>,
           <span key="i">
-            <ItemLink code={r.code} name={r.name} handled={r.handled} />
+            <ItemLink
+              code={r.code}
+              name={r.name}
+              handled={r.handled}
+              showCode={false}
+            />
             <span className="mt-0.5 block text-sm text-neutral-700">
               {r.vendor}
             </span>
           </span>,
-          // The problem, then how it ties to Dana's six-month line, in one cell: two
-          // numbers side by side in two columns didn't add up for her (D100).
+          // One problem line, one reason-or-action line, and expired stock on its own line;
+          // the six-month counts got their own column (D122, replaces D100).
           <span key="a">
             <b className="font-semibold text-navy-900">{r.action}</b>
-            {sixMonthLine(r) && (
+            {stuckSecondLine(r) && (
               <span className="mt-0.5 block text-sm text-neutral-700">
-                {sixMonthLine(r)}
+                {stuckSecondLine(r)}
+              </span>
+            )}
+            {r.expired > 0 && r.expiresUnsold.qty > 0 && (
+              <span className="mt-1 block">
+                <span className="mr-1.5 inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-sm text-neutral-700 ring-1 ring-neutral-300">
+                  Expired
+                </span>
+                {num(r.expired)} {r.unit}
               </span>
             )}
           </span>,
+          underSixCell(r),
           <span key="d">
             {/* Some of it already expired: the waste has started; the date is the next loss (D109). */}
             {r.expired > 0 && r.dateLabel === "loss from" ? (
               <>
-                <b className="font-semibold">Already started</b>
-                <span className="block whitespace-nowrap text-sm text-neutral-700">
-                  more from {dayYear(r.dateOn)}
+                <span className="inline-block rounded bg-orange-50 px-1.5 py-0.5 text-sm text-orange-900 ring-1 ring-orange-300">
+                  Some already expired
                 </span>
               </>
             ) : (
-              <span className="whitespace-nowrap">
+              <span>
                 {r.dateLabel === "expired" ? "Expired " : ""}
-                {dayYear(r.dateOn)}
-              </span>
-            )}
-            {r.dataNote && (
-              <span className="mt-0.5 block text-sm text-neutral-600">
-                {r.dataNote}
+                {r.dateLabel === "loss from"
+                  ? dayRange(r.dateOn, r.dateTo)
+                      .split(" – ")
+                      .map((d, i) => (
+                        <span key={i} className="whitespace-nowrap">
+                          {i > 0 && " – "}
+                          {d}
+                        </span>
+                      ))
+                  : dayYear(r.dateOn)}
               </span>
             )}
           </span>,
-          r.where,
+          whereCell(r),
         ],
       })),
     }));
@@ -1068,8 +1289,8 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           value={group}
           onChange={setGroup}
           options={[
-            { value: "none", label: "One list" },
-            { value: "harbor", label: "At Harbor or not" },
+            { value: "none", label: "All together" },
+            { value: "harbor", label: "Harbor vs. other locations" },
           ]}
         />
         <SelectBox
@@ -1077,7 +1298,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           value={sort}
           onChange={setSort}
           options={[
-            { value: "soonest", label: "Soonest loss" },
+            { value: "soonest", label: "Expires first" },
             { value: "cases", label: "Most cases" },
           ]}
         />
@@ -1088,9 +1309,19 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         empty="Nothing to clear right now."
         head={[
           // What's wrong gets the room Waste starts doesn't need (D119).
-          { label: "Item", width: "w-[25%]" },
-          { label: "What's wrong", info: INFO.whatsWrong, width: "w-[33%]" },
-          { label: "Waste starts", info: INFO.expiresOn, width: "w-[16%]" },
+          { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
+          { label: "Item", width: "w-[15%]" },
+          { label: "What's wrong", info: INFO.whatsWrong, width: "w-[21%]" },
+          {
+            label: "Under 6 months left",
+            info: INFO.underSix,
+            width: "w-[16%]",
+          },
+          {
+            label: "Expires unsold",
+            info: INFO.expiresOn,
+            width: "w-[16%]",
+          },
           { label: "Where" },
         ]}
       />
@@ -1107,6 +1338,7 @@ function SplitTable<T extends { handled: string | null }>(props: {
 }) {
   const todo = props.rows.filter((r) => !r.handled);
   const done = props.rows.filter((r) => r.handled);
+  const [doneOpen, setDoneOpen] = useState(false);
   return (
     <>
       {todo.length > 0 ? (
@@ -1117,14 +1349,24 @@ function SplitTable<T extends { handled: string | null }>(props: {
         </p>
       )}
       {done.length > 0 && (
-        <details className="mt-4 rounded-md bg-neutral-50 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-medium text-green-800">
-            Done ({done.length})
-          </summary>
-          <div className="mt-2 opacity-75">
-            <Table head={props.head} groups={props.toGroups(done)} />
-          </div>
-        </details>
+        // Opens with the same slide as the overview's folded rows (D137).
+        <div className="mt-4 rounded-md bg-neutral-50 px-3 py-2">
+          <button
+            onClick={() => setDoneOpen(!doneOpen)}
+            aria-expanded={doneOpen}
+            className="flex w-full items-center justify-between text-left text-sm font-medium text-green-800"
+          >
+            <span>Done ({done.length})</span>
+            <span className="text-navy-600">
+              {doneOpen ? "Hide ▴" : "Show ▾"}
+            </span>
+          </button>
+          <SlideOpen open={doneOpen}>
+            <div className="mt-2 opacity-75">
+              <Table head={props.head} groups={props.toGroups(done)} />
+            </div>
+          </SlideOpen>
+        </div>
       )}
     </>
   );
@@ -1147,6 +1389,11 @@ type TableGroup = { title: string | null; rows: TableRow[] };
 // One table on laptop (group titles as divider rows, so columns line up),
 // stacked cards on phone (column headers become labels).
 function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
+  // Phone card title: the first column that isn't drawn under the name.
+  const titleAt = Math.max(
+    0,
+    head.findIndex((h) => !h.underNameOnPhone),
+  );
   return (
     <>
       <table className="hidden w-full table-fixed text-base sm:table">
@@ -1157,12 +1404,12 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
           ))}
         </colgroup>
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-700">
+          <tr className="border-b border-neutral-300 text-left text-base text-neutral-800">
             {head.map((h, i) => (
               <th
                 key={h.label}
                 scope="col"
-                className="whitespace-nowrap px-2 py-2 font-medium first:pl-3"
+                className="whitespace-nowrap px-2 py-2 font-semibold first:pl-3"
               >
                 <span className="inline-flex items-center gap-1">
                   {h.label}
@@ -1181,7 +1428,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                 <th
                   colSpan={head.length}
                   scope="colgroup"
-                  className="border-t-2 border-navy-800 bg-navy-50 px-3 py-2 text-left text-sm font-semibold text-navy-900"
+                  className="border-t border-neutral-300 bg-neutral-50 px-3 py-2 text-left text-sm font-semibold text-neutral-700"
                 >
                   {g.title}
                 </th>
@@ -1227,7 +1474,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                   className="rounded-md bg-neutral-50 px-3 py-2 text-sm"
                 >
                   <div className="mb-1">
-                    {r.cells[0]}
+                    {r.cells[titleAt]}
                     {r.cells.map((c, i) =>
                       head[i].underNameOnPhone && !isEmpty(c) ? (
                         <div key={i} className="text-sm text-neutral-700">
@@ -1238,9 +1485,11 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                   </div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
                     {r.cells
-                      .map((c, i) => ({ c, h: head[i] }))
-                      .slice(1)
-                      .filter(({ c, h }) => !h.underNameOnPhone && !isEmpty(c))
+                      .map((c, i) => ({ c, h: head[i], i }))
+                      .filter(
+                        ({ c, h, i }) =>
+                          i !== titleAt && !h.underNameOnPhone && !isEmpty(c),
+                      )
                       .map(({ c, h }, i) => (
                         <div
                           key={h.label}

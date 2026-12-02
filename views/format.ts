@@ -14,6 +14,14 @@ export const day = (iso: string | null) =>
 export const dayYear = (iso: string) =>
   write(iso, { month: "short", day: "numeric", year: "numeric" });
 
+// "Feb 24 – Apr 2, 2027", or "Dec 5, 2026 – Jan 3, 2027" across a new year; one date if same.
+export const dayRange = (from: string, to: string) =>
+  from === to
+    ? dayYear(from)
+    : from.slice(0, 4) === to.slice(0, 4)
+      ? `${day(from)} – ${dayYear(to)}`
+      : `${dayYear(from)} – ${dayYear(to)}`;
+
 // "Monday, November 16, 2026"
 export const longDay = (iso: string) =>
   write(iso, {
