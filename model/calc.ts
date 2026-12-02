@@ -250,6 +250,7 @@ export type Demand = {
   lastYearAvg: number; // same weeks last year, zero weeks skipped
   lastYearFrom: string;
   lastYearTo: string;
+  lastYearByWeek: number[]; // what sold each of those weeks, shown so Dana can check byWeek (D160)
   weekly: number; // the higher of the two averages, rounded to a whole unit (D30)
   byWeek: number[]; // what we expect to sell each week ahead (D38), whole units
   stopped: boolean; // no real sales in the last 8 weeks
@@ -310,6 +311,7 @@ export function weeklyDemand(
     lastYearAvg,
     lastYearFrom,
     lastYearTo: addDays(lastYearFrom, 7 * coverWeeks - 1),
+    lastYearByWeek: weeks.map((q) => Math.round(q)),
     weekly: stopped ? 0 : Math.round(Math.max(recentAvg, lastYearAvg)),
     byWeek,
     stopped,

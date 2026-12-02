@@ -236,48 +236,53 @@ function Dialog(props: Props & { onClose: () => void }) {
         )}
 
         {kind === "ordered" && (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="flex gap-2">
-              <label className="relative min-w-0 flex-1 text-sm">
-                <span className="mb-1 block text-neutral-700">
-                  Quantity ordered
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={qty}
-                  onChange={(e) => {
-                    setQty(e.target.value);
-                    setError("");
-                    setConfirmBig(false);
-                  }}
-                  className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
-                />
-              </label>
-              {props.lbPerCase !== null ? (
-                <label className="flex flex-col justify-end text-sm">
-                  <span className="sr-only">Unit</span>
-                  <select
-                    value={entryUnit}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {/* The label spans the number and the unit, so "Quantity ordered" stays on one
+                line and both boxes line up with Order date (D157). */}
+            <div className="text-sm">
+              <span className="mb-1 block whitespace-nowrap text-neutral-700">
+                Quantity ordered
+              </span>
+              <div className="flex gap-2">
+                <label className="relative min-w-0 flex-1">
+                  <span className="sr-only">Quantity ordered</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={qty}
                     onChange={(e) => {
-                      setEntryUnit(e.target.value);
+                      setQty(e.target.value);
                       setError("");
                       setConfirmBig(false);
                     }}
-                    className="select-box min-h-10 rounded-md border border-neutral-400 py-2 pl-3 text-base text-neutral-800 hover:border-navy-600 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
-                  >
-                    <option value={props.unit}>{props.unit}</option>
-                    <option value={otherUnit}>{otherUnit}</option>
-                  </select>
+                    className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                  />
                 </label>
-              ) : (
-                <span className="self-end pb-2 text-base text-neutral-600">
-                  {props.unit}
-                </span>
-              )}
+                {props.lbPerCase !== null ? (
+                  <label className="flex flex-col">
+                    <span className="sr-only">Unit</span>
+                    <select
+                      value={entryUnit}
+                      onChange={(e) => {
+                        setEntryUnit(e.target.value);
+                        setError("");
+                        setConfirmBig(false);
+                      }}
+                      className="select-box min-h-10 rounded-md border border-neutral-400 py-2 pl-3 text-base text-neutral-800 hover:border-navy-600 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                    >
+                      <option value={props.unit}>{props.unit}</option>
+                      <option value={otherUnit}>{otherUnit}</option>
+                    </select>
+                  </label>
+                ) : (
+                  <span className="self-center text-base text-neutral-600">
+                    {props.unit}
+                  </span>
+                )}
+              </div>
             </div>
             <label className="text-sm">
               <span className="mb-1 block text-neutral-700">Order date</span>
@@ -296,11 +301,13 @@ function Dialog(props: Props & { onClose: () => void }) {
             {/* Two choices, like a price list: the least, and a few weeks more (D118, D150).
                 The week-by-week sum is in Show the math. */}
             {props.suggested > 0 && (
-              <div className="col-span-2 -mt-1 text-sm text-neutral-700">
-                <p className="font-medium text-neutral-800">Suggested:</p>
+              <div className="sm:col-span-2 -mt-1 text-sm text-neutral-700">
+                <p className="font-medium text-neutral-800">
+                  Total order size:
+                </p>
                 <p className="tabular-nums">
-                  {props.suggested.toLocaleString("en-US")} {props.unit} → lasts
-                  to {day(props.lastsTo)}
+                  {props.suggested.toLocaleString("en-US")} {props.unit} →
+                  covers through {day(props.lastsTo)}
                 </p>
                 {props.weeksAfter.length > 0 && (
                   <p className="tabular-nums">
@@ -308,15 +315,15 @@ function Dialog(props: Props & { onClose: () => void }) {
                       props.suggested +
                       props.weeksAfter.reduce((a, b) => a + b, 0)
                     ).toLocaleString("en-US")}{" "}
-                    {props.unit} → lasts to{" "}
+                    {props.unit} → covers through{" "}
                     {day(addDays(props.lastsTo, 7 * props.weeksAfter.length))} (
-                    {props.weeksAfter.length} more weeks)
+                    {props.weeksAfter.length} weeks longer)
                   </p>
                 )}
               </div>
             )}
             {converted && entered > 0 && (
-              <p className="col-span-2 text-sm text-neutral-700">
+              <p className="sm:col-span-2 text-sm text-neutral-700">
                 ={" "}
                 <b className="text-navy-900">
                   {qtyNum.toLocaleString("en-US")} {props.unit}
@@ -327,7 +334,7 @@ function Dialog(props: Props & { onClose: () => void }) {
               </p>
             )}
             {arrival && (
-              <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
+              <p className="sm:col-span-2 flex items-center gap-1 text-base text-navy-900">
                 Arrives around <b>{day(arrival)}</b>
                 <span className="text-neutral-700">
                   (ordered + {props.leadWeeks} weeks)
