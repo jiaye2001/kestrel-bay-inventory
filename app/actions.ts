@@ -43,16 +43,16 @@ export async function saveHandled(input: {
     if (!Number.isInteger(qty) || qty <= 0)
       return {
         ok: false,
-        error: "Enter how many you ordered, as a whole number.",
+        error: "Enter the quantity ordered as a whole number.",
       };
     if (!isRealDate(input.orderDate))
-      return { ok: false, error: "Enter the day you ordered." };
+      return { ok: false, error: "Enter the order date." };
     if (input.orderDate > TODAY)
-      return { ok: false, error: "The order date can't be after today." };
+      return { ok: false, error: "Order date cannot be after today." };
     if (input.orderDate < addDays(TODAY, -MAX_PHONE_ORDER_AGE_DAYS))
       return {
         ok: false,
-        error: `Enter an order from the last ${MAX_PHONE_ORDER_AGE_DAYS} days. Older ones should already be in BlueTide.`,
+        error: `Order date must be within the last ${MAX_PHONE_ORDER_AGE_DAYS} days. Older orders are already in BlueTide.`,
       };
     await insertHandled({
       itemCode: input.itemCode,
@@ -72,7 +72,7 @@ export async function saveHandled(input: {
       handledOn: TODAY,
     });
   } else {
-    return { ok: false, error: "Pick one of the two options." };
+    return { ok: false, error: "Select an option." };
   }
   refresh(); // redraw with the new numbers
   return { ok: true };

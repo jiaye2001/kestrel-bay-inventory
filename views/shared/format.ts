@@ -53,3 +53,14 @@ export const money = (n: number) => "$" + num(n);
 
 // "tel:+842925550142": a phone link without the spaces.
 export const telHref = (phone: string) => `tel:${phone.replace(/\s/g, "")}`;
+
+// "1 week", not "1 weeks".
+export const weeks = (n: number | null) => `${n} ${n === 1 ? "week" : "weeks"}`;
+
+// "a day" / "3 days" between two ISO dates (0 days when there is no start date).
+export function daysApart(from: string | null, to: string): string {
+  const n = from
+    ? Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+    : 0;
+  return n === 1 ? "a day" : `${n} days`;
+}

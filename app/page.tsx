@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import MondayScreen from "@/views/monday-screen";
 import { loadData } from "@/model/db";
 import { addMonths, calcAll, latestSnapshot } from "@/model/calc";
-import { mondayData } from "@/views/rows";
+import { mondayData } from "@/views/rows/monday-data";
 import { SIX_MONTH_LINE_MONTHS, TODAY } from "@/model/config";
 
 export default async function Home() {

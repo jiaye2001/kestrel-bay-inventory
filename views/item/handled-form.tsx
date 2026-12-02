@@ -14,8 +14,9 @@ import {
   HANDLED_DAYS,
   MAX_PHONE_ORDER_AGE_DAYS,
 } from "@/model/config";
-import { addDays, day } from "./format";
-import InfoTip from "./info-tip";
+import { addDays, day } from "@/views/shared/format";
+import InfoTip from "@/views/shared/info-tip";
+import { MOVE_OUT_OF_HARBOR, QUICK_PICKS } from "@/views/rows/handled-note";
 
 type Props = {
   code: string;
@@ -80,11 +81,9 @@ function Dialog(props: Props & { onClose: () => void }) {
   const [noteOpen, setNoteOpen] = useState(false);
   // Stock to clear: one tap says what Dana did; saved at the start of the note (D151).
   const [did, setDid] = useState<string | null>(null);
-  const didOptions = [
-    "Discounting",
-    "Dumping",
-    ...(props.atHarbor ? ["Moving out of Harbor"] : []),
-  ];
+  const didOptions = QUICK_PICKS.filter(
+    (q) => props.atHarbor || q !== MOVE_OUT_OF_HARBOR,
+  );
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
   const [confirmBig, setConfirmBig] = useState(false); // second click = "yes, that many"
@@ -115,11 +114,11 @@ function Dialog(props: Props & { onClose: () => void }) {
         return setError(`Enter the quantity in whole ${entryUnit}.`);
       if (qtyNum <= 0)
         return setError(
-          `That's less than one ${props.unit === "cases" ? "case" : "lb"}.`,
+          `Less than one ${props.unit === "cases" ? "case" : "lb"}.`,
         );
       if (!orderDate) return setError("Enter the order date.");
       if (orderDate > props.today)
-        return setError("The order date can't be after today.");
+        return setError("Order date cannot be after today.");
       if (bigWeeks !== null && !confirmBig) return setConfirmBig(true);
     }
     startSaving(async () => {
@@ -216,7 +215,7 @@ function Dialog(props: Props & { onClose: () => void }) {
         {kind === "know" && !props.stuck && (
           <p className="mt-3 text-sm text-neutral-700">
             {props.latePo &&
-              `For example: called ${props.vendorName} and ${props.latePo} is still coming. `}
+              `Use when ${props.vendorName} confirms ${props.latePo} is still coming. `}
             Moves to Done for {HANDLED_DAYS} days. Numbers stay the same
             {props.latePo ? "; the late order is still not counted." : "."}
           </p>
@@ -339,7 +338,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                 <span className="text-neutral-700">
                   (ordered + {props.leadWeeks} weeks)
                 </span>
-                <InfoTip text="When the real PO shows up in BlueTide, it replaces this." />
+                <InfoTip text="Replaced by the matching PO once it appears in BlueTide." />
               </p>
             )}
           </div>

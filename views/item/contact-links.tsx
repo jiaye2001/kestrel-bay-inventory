@@ -1,6 +1,6 @@
 // A vendor's phone and email as tap-to-call / tap-to-email links, each with its icon (D51, D78).
 // `stacked`: one per line (Vendors panel); otherwise side by side (item page header).
-import { telHref } from "./format";
+import { telHref } from "@/views/shared/format";
 
 const icon = "h-4 w-4 shrink-0 text-navy-600";
 
