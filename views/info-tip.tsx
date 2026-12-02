@@ -45,15 +45,19 @@ export default function InfoTip({
         onPointerEnter={(e) => e.pointerType === "mouse" && setOpen(true)}
         onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
         onBlur={() => setOpen(false)}
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-navy-600 ring-1 ring-navy-600 hover:bg-navy-50"
+        // A small, light circle so a row of headers isn't full of rings, inside a 28px
+        // tap area so it's still easy to hit on a phone (D141).
+        className="group -my-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
       >
-        i
+        <span className="flex h-4 w-4 items-center justify-center rounded-full text-[0.65rem] font-semibold leading-none text-navy-600 ring-1 ring-navy-600/60 transition-colors group-hover:bg-navy-50 group-hover:ring-navy-600">
+          i
+        </span>
       </button>
       {open && (
         <span
           role="tooltip"
           style={{ left: place.left, width: place.width }}
-          className={`absolute top-7 z-10 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
+          className={`fade-in absolute top-7 z-10 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
         >
           {text}
         </span>

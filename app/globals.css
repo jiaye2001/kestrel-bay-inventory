@@ -13,10 +13,23 @@
   --color-navy-900: #0b2545;
 }
 
-/* Everything 12.5% bigger for Dana: Tailwind sizes are in rem, so text and spacing
-   grow together and 14px text becomes about 16px (D119). */
+/* Everything a little bigger for Dana: Tailwind sizes are in rem, so text and spacing
+   grow together. 112.5% (D119) felt too big in Chrome; 106.25% keeps body text at 17px
+   and small text near 15px (D135). */
 html {
-  font-size: 112.5%;
+  font-size: 106.25%;
+}
+
+/* Dropdowns look like dropdowns in every browser: a drawn chevron, since appearance-none
+   removes the native one, and Safari doesn't draw Tailwind's ring on a native select (D123). */
+select.select-box {
+  appearance: none;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2313315c'%3E%3Cpath d='M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1.1rem;
+  padding-right: 2.4rem;
 }
 
 /* Light theme only for v1. */
@@ -81,5 +94,35 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .fade-in {
     animation: fade-up 0.3s ease-out;
+  }
+}
+
+/* The calendar slides to the next or previous month, like a calendar app (D137). */
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slide-from-right {
+    animation: from-right 0.25s ease-out;
+  }
+  .slide-from-left {
+    animation: from-left 0.25s ease-out;
   }
 }
