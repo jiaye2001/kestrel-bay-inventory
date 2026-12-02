@@ -73,6 +73,10 @@ export const MAX_FORECAST_WEEKS = 52;
 // A BlueTide PO placed this many days after a phone order replaces it (D12 auto-match).
 export const AUTO_MATCH_DAYS = 10;
 
+// The handled form takes phone orders from the last 90 days only. Anything older
+// is already in BlueTide, and an old typo date would make a fake "on the way" (D116).
+export const MAX_PHONE_ORDER_AGE_DAYS = 90;
+
 // Customers whose orders aren't real demand (D9): transfers between buildings, the cruise one-off.
 export const NOT_DEMAND_CUSTOMER_TYPES = ["INTERNAL", "CRUISE"];
 

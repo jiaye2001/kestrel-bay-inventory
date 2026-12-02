@@ -8,8 +8,16 @@ import {
   itemStatus,
   rejectMatch,
 } from "@/model/db";
-import { isDead } from "@/model/calc";
-import { TODAY } from "@/model/config";
+import { addDays, isDead } from "@/model/calc";
+import { MAX_PHONE_ORDER_AGE_DAYS, TODAY } from "@/model/config";
+
+// A real calendar day in YYYY-MM-DD: "2026-02-30" fails, because Date would turn it
+// into March 2 (D116).
+function isRealDate(s: string | undefined): s is string {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
@@ -37,10 +45,15 @@ export async function saveHandled(input: {
         ok: false,
         error: "Enter how many you ordered, as a whole number.",
       };
-    if (!input.orderDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.orderDate))
+    if (!isRealDate(input.orderDate))
       return { ok: false, error: "Enter the day you ordered." };
     if (input.orderDate > TODAY)
       return { ok: false, error: "The order date can't be after today." };
+    if (input.orderDate < addDays(TODAY, -MAX_PHONE_ORDER_AGE_DAYS))
+      return {
+        ok: false,
+        error: `Enter an order from the last ${MAX_PHONE_ORDER_AGE_DAYS} days. Older ones should already be in BlueTide.`,
+      };
     await insertHandled({
       itemCode: input.itemCode,
       kind: "ordered",
@@ -66,11 +79,13 @@ export async function saveHandled(input: {
 }
 
 export async function removeHandled(id: number) {
+  if (!Number.isInteger(Number(id))) return;
   await deleteHandled(Number(id));
   refresh();
 }
 
 export async function notThisOne(id: number, po: string) {
+  if (!Number.isInteger(Number(id)) || !/^PO-\d+$/.test(String(po))) return;
   await rejectMatch(Number(id), String(po));
   refresh();
 }

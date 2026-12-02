@@ -96,7 +96,15 @@ export function daysBetween(from: string, to: string): number {
 }
 export function addMonths(iso: string, months: number): string {
   const d = new Date(iso + "T00:00:00Z");
+  const day = d.getUTCDate();
+  // Land on the same day of the target month, or its last day (Aug 31 − 6 months = Feb 28),
+  // instead of rolling into the next month (D116).
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
   return d.toISOString().slice(0, 10);
 }
 
@@ -428,7 +436,8 @@ export function incomingFor(
       ordered: h.orderDate,
       estimate,
       blueTideDue: null,
-      late: estimate <= today,
+      // Dana placed it herself, so it's never an unknown delay to chase (D116).
+      late: false,
       handledId: h.id,
       note: h.note,
     });
@@ -626,7 +635,14 @@ export function stuckLots(
       );
       if (unsold > 0) result.soonUnderSix.push({ ...lot, unsold, crossesOn });
     }
-    soldBefore += lot.qty;
+    // An older lot only takes the sales before it expires; what it can't sell expires
+    // and leaves the rest for the next lot, as in expiresUnsold (D116).
+    soldBefore += lot.expiryDate
+      ? Math.min(
+          lot.qty,
+          Math.max(0, salesUntil(weekly, today, lot.expiryDate) - soldBefore),
+        )
+      : lot.qty;
   }
   return result;
 }
@@ -783,8 +799,9 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
         true,
       )
     : [];
-  const short = shortBy(weeks);
-  const shortWithLate = shortBy(withLate);
+  // Whole units, like every number on screen: a 0.2-case gap isn't a shortage (D30, D116).
+  const short = Math.round(shortBy(weeks));
+  const shortWithLate = Math.round(shortBy(withLate));
   const canOrder = !dead && !!vendor && !demand.stopped;
   const needsOrder = canOrder && short > 0 && shortWithLate > 0;
   const dependsOnLate = canOrder && short > 0 && shortWithLate === 0;

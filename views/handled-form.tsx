@@ -7,7 +7,11 @@
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
 import { saveHandled } from "@/app/actions";
-import { BIG_ORDER_WEEKS, HANDLED_DAYS } from "@/model/config";
+import {
+  BIG_ORDER_WEEKS,
+  HANDLED_DAYS,
+  MAX_PHONE_ORDER_AGE_DAYS,
+} from "@/model/config";
 import { addDays, day } from "./format";
 import InfoTip from "./info-tip";
 
@@ -36,7 +40,7 @@ export default function HandledForm(props: Props) {
           page doesn't look like it still needs handling (D35). */}
       <button
         onClick={() => setOpen(true)}
-        className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-300 active:scale-[0.98] ${
+        className={`min-h-11 w-full rounded-lg px-4 py-2 text-base font-medium transition-colors duration-300 active:scale-[0.98] sm:min-h-0 sm:w-auto sm:text-sm ${
           props.alreadyHandled
             ? "bg-white text-navy-800 ring-1 ring-navy-600 hover:bg-navy-50"
             : "bg-navy-800 text-white hover:bg-navy-900"
@@ -226,6 +230,7 @@ function Dialog(props: Props & { onClose: () => void }) {
               </span>
               <input
                 type="date"
+                min={addDays(props.today, -MAX_PHONE_ORDER_AGE_DAYS)}
                 max={props.today}
                 value={orderDate}
                 onChange={(e) => {

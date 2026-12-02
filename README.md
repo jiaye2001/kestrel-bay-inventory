@@ -24,7 +24,7 @@ The Monday screen is a to-do list: a date, the item, and one thing to do.
 
 **Given:** today is **Nov 16, 2026** (from Nammu), set once in `model/config.ts`.
 
-**From Dana:** lead times are Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock.
+**From Dana:** lead times are Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3, with 2 extra weeks of stock for imports and 1 for the rest. The late Vietnam POs are still coming with no known date, so they aren't counted and get their own box. PO-260439 and PO-260445 are one order each. Transfers, $0 samples and the one-off cruise order aren't demand. QA hold, damaged, ZZ and discontinued items aren't stock we can sell or reorder. Expired stock of old ZZ items still sitting at Harbor is listed under Stock to clear, so it gets dumped.
 
 **My own calls:**
 
@@ -37,6 +37,12 @@ The Monday screen is a to-do list: a date, the item, and one thing to do.
 - Each item stays in its own unit (cases, or pounds for catch weight), rounded to whole units before the math so the sums add up.
 - Six-month line: expiry before May 16, 2027. Stock sells oldest-expiry first.
 - Every screen counts in cases (or pounds) and dates, the way Dana does. No dollar figures: what each batch cost stays in BlueTide.
+
+## Known limits
+
+- Very slow sellers round to 0 a week, so they never show as running out.
+- In the week-by-week view, stock that expires drops out by whole weeks, so a run-out date can be a few days off.
+- A phone order older than 90 days can't be entered: by then it should be in BlueTide.
 
 ## Out of scope
 

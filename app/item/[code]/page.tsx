@@ -15,9 +15,13 @@ export default async function ItemController({
   const { code } = await params;
   await connection(); // always fresh, so a saved phone order shows right away
   const data = await loadData();
-  const item = data.items.find(
-    (i) => i.code === decodeURIComponent(code).trim().toUpperCase(),
-  );
+  let wanted: string;
+  try {
+    wanted = decodeURIComponent(code).trim().toUpperCase();
+  } catch {
+    notFound(); // a broken link like /item/%E0 gets "not found", not a crash (D116)
+  }
+  const item = data.items.find((i) => i.code === wanted);
   if (!item) notFound();
 
   const contact = await vendorContact(item.vendorCode);

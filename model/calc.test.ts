@@ -2,6 +2,7 @@
 // check by hand. Run: npm test
 import { describe, expect, it } from "vitest";
 import {
+  addMonths,
   bookedOrders,
   calcItem,
   expiresUnsold,
@@ -519,5 +520,81 @@ describe("putting it together", () => {
       sale({ status: "OPEN", customerCode: "TRANSFER-PVD" }),
     ];
     expect(bookedOrders(shrimp, sales, customers)).toHaveLength(1);
+  });
+});
+
+describe("edge cases fixed in the full audit (D116)", () => {
+  it("adds months without rolling past the end of a short month", () => {
+    expect(addMonths("2026-11-16", 6)).toBe("2027-05-16"); // the six-month line
+    expect(addMonths("2026-08-31", -6)).toBe("2026-02-28"); // not Mar 3
+    expect(addMonths("2027-05-31", -6)).toBe("2026-11-30"); // not Dec 1
+  });
+
+  it("never calls Dana's own phone order late", () => {
+    const { incoming } = incomingFor(
+      shrimp,
+      [],
+      [
+        {
+          id: 1,
+          itemCode: shrimp.code,
+          kind: "ordered" as const,
+          qty: 200,
+          orderDate: "2026-08-20", // + 12 weeks = Nov 12, already past
+          note: "",
+          handledOn: TODAY,
+          rejectedPos: [],
+        },
+      ],
+      12,
+      TODAY,
+    );
+    expect(incoming.map((i) => [i.ref, i.estimate, i.late])).toEqual([
+      ["Phone order", "2026-11-12", false],
+    ]);
+  });
+
+  it("lets an older lot use up only the sales before it expires", () => {
+    // 1 case a day. Lot A (100) expires in 14 days, so it sells only 14.
+    // Lot B crosses the line in 27 days: 27 − 14 = 13 sell, 37 are left.
+    const stock = stockFor(
+      shrimp,
+      [
+        lot({ qty: 100, expiryDate: "2026-11-30" }),
+        lot({ lotNo: "L2", qty: 50, expiryDate: "2027-06-13" }),
+      ],
+      TODAY,
+    );
+    const stuck = stuckLots(stock, 7, TODAY);
+    expect(stuck.soonUnderSix.map((l) => [l.qty, l.unsold])).toEqual([
+      [50, 37],
+    ]);
+  });
+
+  it("doesn't call a gap under half a case a shortage (whole units, D30)", () => {
+    // 10 a week × 14 weeks = 140 needed. 139 cases + 16 lb (0.8 of a 20 lb case)
+    // is 0.2 short, which shows as 0 on screen, so it isn't 'Runs out soon'.
+    const weekly10 = Array.from({ length: 8 }, (_, w) =>
+      sale({
+        shipDate: new Date(Date.UTC(2026, 8, 22 + 7 * w))
+          .toISOString()
+          .slice(0, 10),
+        qty: 10,
+      }),
+    );
+    const r = calcItem(
+      shrimp,
+      {
+        items: [shrimp],
+        lots: [lot({ qty: 139 }), lot({ lotNo: "L2", qty: 16, uom: "LB" })],
+        pos: [],
+        sales: weekly10,
+        customers,
+        handled: [],
+      },
+      TODAY,
+    );
+    expect(r.shortBy).toBe(0);
+    expect(r.status).toBe("ok");
   });
 });
