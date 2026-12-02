@@ -17,7 +17,6 @@ type Props = {
   unit: string; // "cases" or "lb": each item in its own selling unit (D9)
   lbPerCase: number | null; // from the pack size; lets Dana type the other unit (D62)
   leadWeeks: number;
-  vendor: string; // "Bien Xanh (Vietnam)"
   vendorName: string; // "Bien Xanh"
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
@@ -247,9 +246,7 @@ function Dialog(props: Props & { onClose: () => void }) {
             {arrival && (
               <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
                 Arrives around <b>{day(arrival)}</b>
-                <InfoTip
-                  text={`Ordered + ${props.leadWeeks} weeks for ${props.vendor}. Counted as on the way. When the PO shows up in BlueTide, it replaces this one automatically.`}
-                />
+                <InfoTip text="When the real PO shows up in BlueTide, it replaces this." />
               </p>
             )}
           </div>

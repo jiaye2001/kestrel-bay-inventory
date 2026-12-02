@@ -130,7 +130,9 @@ function where(
     .filter((l) => l.location === HARBOR && l.receivedDate)
     .map((l) => l.receivedDate!)
     .sort()[0];
-  const sinceText = harborMonths.length > 1 ? "oldest since" : "since";
+  // "stored since": readable without a tip (D102).
+  const sinceText =
+    harborMonths.length > 1 ? "oldest stored since" : "stored since";
   return [...byPlace.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(

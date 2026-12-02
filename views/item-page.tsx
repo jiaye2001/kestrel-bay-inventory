@@ -150,7 +150,6 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           unit={r.unit}
           lbPerCase={parsePackSize(r.item.packSize)}
           leadWeeks={r.leadWeeks ?? 0}
-          vendor={r.vendorLabel}
           vendorName={r.vendorName}
           today={TODAY}
           weekly={r.demand.weekly}
@@ -679,7 +678,7 @@ function WhatWeHave({ r }: { r: ItemResult }) {
                 Lot {l.lotNo ?? "—"}
                 {l.location === HARBOR &&
                   l.receivedDate &&
-                  ` · since ${monthYear(l.receivedDate)}`}
+                  ` · stored since ${monthYear(l.receivedDate)}`}
                 {l.note && ` · ${l.note}`}
               </span>
             </span>,
