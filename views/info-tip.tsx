@@ -1,10 +1,13 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
 // The tip is placed so it always fits on the screen, on a laptop or a phone (D111).
+// It is fixed to the screen, not to the card, so a card that clips its corners
+// (overflow-hidden) can't cut it off (D157).
 const TIP_WIDTH = 320; // wider for the bigger text (D119)
 const EDGE = 8; // px kept clear of the screen edge
+const ROOM_BELOW = 160; // px a long tip needs under the ⓘ; less than that, it opens above
 
 export default function InfoTip({
   text,
@@ -14,7 +17,12 @@ export default function InfoTip({
   alignRight?: boolean;
 }) {
   const [open, setOpenState] = useState(false);
-  const [place, setPlace] = useState({ left: 0, width: TIP_WIDTH });
+  const [place, setPlace] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+  }>({ left: 0, top: 0, width: TIP_WIDTH });
   const ref = useRef<HTMLSpanElement>(null);
   const setOpen = (v: boolean) => {
     if (v && ref.current) {
@@ -26,10 +34,23 @@ export default function InfoTip({
         Math.max(wanted, EDGE),
         window.innerWidth - EDGE - width,
       );
-      setPlace({ left: fits - box.left, width });
+      // Under the ⓘ, or above it when it sits near the bottom of the screen.
+      const below = window.innerHeight - box.bottom > ROOM_BELOW;
+      setPlace(
+        below
+          ? { left: fits, top: box.top + 28, width }
+          : { left: fits, bottom: window.innerHeight - box.top + 4, width },
+      );
     }
     setOpenState(v);
   };
+  // A fixed tip would stay put while the page scrolls, so scrolling closes it.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpenState(false);
+    window.addEventListener("scroll", close, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", close, { capture: true });
+  }, [open]);
   return (
     <span ref={ref} className="relative inline-flex">
       <button
@@ -56,8 +77,8 @@ export default function InfoTip({
       {open && (
         <span
           role="tooltip"
-          style={{ left: place.left, width: place.width }}
-          className={`fade-in absolute top-7 z-10 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
+          style={place}
+          className={`fade-in fixed z-30 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
         >
           {text}
         </span>
