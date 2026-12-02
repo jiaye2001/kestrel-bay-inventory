@@ -3,6 +3,7 @@
 // a side column (find, vendors, done), and full tables one click away.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { plainName } from "./item-name";
 import InfoTip from "./info-tip";
 import { SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
 import { addDays, day, dayYear, longDay, num } from "./format";
@@ -49,7 +50,7 @@ const ON_HAND_TIP = "Stock we can sell. Expired stock isn't counted.";
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
 const makeInfo = (sixMonthLine: string) => ({
   arrives: `Uses real lead times: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
-  orderAtLeast: `Covers the weeks until it lands, plus extra in case it's late: ${extraByVendor}.`,
+  orderAtLeast: `The least to order: it lasts through the lead time plus extra in case it's late (${extraByVendor}). To order for longer, the item page shows what each extra week adds.`,
   wasDue: WAS_DUE_TIP,
   ourEstimate:
     "Order date plus the vendor's real lead time. When it will really land is unknown.",
@@ -142,8 +143,8 @@ export default function MondayScreen(props: {
               >
                 KB
               </span>
-              Kestrel Bay
-              <span className="font-normal text-navy-100">
+              <span className="whitespace-nowrap">Kestrel Bay</span>
+              <span className="hidden font-normal text-navy-100 sm:inline">
                 · Monday ordering
               </span>
             </button>
@@ -307,7 +308,7 @@ function FindItem(props: {
         />
       </label>
       {typing && shown.length === 0 && (
-        <p className="mt-2 text-sm text-neutral-600">No item matches.</p>
+        <p className="mt-2 text-sm text-neutral-700">No item matches.</p>
       )}
       {shown.length > 0 && (
         <ul className="fade-in mt-2 divide-y divide-neutral-100">
@@ -321,7 +322,7 @@ function FindItem(props: {
                   <span className="block font-medium leading-snug text-navy-800">
                     {r.name}
                   </span>
-                  <span className="text-xs text-neutral-500">{r.code}</span>
+                  <span className="text-sm text-neutral-700">{r.code}</span>
                 </span>
                 <StatusTag status={r.status} />
               </Link>
@@ -431,7 +432,7 @@ function SelectBox<T extends string>(props: {
 }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-neutral-600">{props.label}</span>
+      <span className="text-neutral-700">{props.label}</span>
       <select
         value={props.value}
         onChange={(e) => props.onChange(e.target.value as T)}
@@ -465,7 +466,7 @@ function ItemLink({
       >
         {name}
       </Link>
-      <span className="ml-2 whitespace-nowrap text-sm text-neutral-500">
+      <span className="ml-2 whitespace-nowrap text-sm text-neutral-700">
         {code}
       </span>
       {/* Green = something Dana told the app (same green as the item page). */}
@@ -571,7 +572,7 @@ function RunsOutTable({
       // What a new order would do if the late one never comes (D109).
       arrives: day(r.earliestArrival),
       action: r.action,
-      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} ${r.unit} elsewhere` : ""}`,
+      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order at least ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} ${r.unit} elsewhere` : ""}`,
     })),
   ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const toGroups = (list: OrderTableRow[]): TableGroup[] =>
@@ -584,7 +585,7 @@ function RunsOutTable({
             <span key="i">
               <ItemLink code={r.code} name={r.name} handled={r.handled} />
               {r.late && (
-                <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-xs text-yellow-900 ring-1 ring-yellow-300">
+                <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-sm text-yellow-900 ring-1 ring-yellow-300">
                   late order
                 </span>
               )}
@@ -624,17 +625,18 @@ function RunsOutTable({
         empty="Nothing needs action right now."
         head={[
           // A date needs little room; the sentence under Do this needs the most (D105).
-          { label: "Item", width: "w-[26%]" },
+          // Wider Arrives column for the bigger text (D119), so its header doesn't touch Do this.
+          { label: "Item", width: "w-[24%]" },
           { label: "Runs out", info: INFO.runsOut, width: "w-[10%]" },
           {
             label: "Arrives if ordered today",
             info: INFO.arrives,
-            width: "w-[15%]",
+            width: "w-[18%]",
           },
           {
             label: "Do this",
             info: INFO.orderAtLeast,
-            width: "w-[31%]",
+            width: "w-[30%]",
             wideOnPhone: true,
           },
           { label: "Vendor" },
@@ -669,7 +671,7 @@ const STATUS_TAG: Record<
     style: "bg-orange-50 text-orange-800 ring-orange-200",
   },
   // OK stays quiet: color only where something needs attention (D57).
-  ok: { label: "OK", style: "text-neutral-500 ring-transparent" },
+  ok: { label: "OK", style: "text-neutral-600 ring-transparent" },
   notSelling: {
     label: "Not selling",
     style: "bg-neutral-100 text-neutral-700 ring-neutral-300",
@@ -703,7 +705,7 @@ function filterItems(
       (!category || category === ALL || r.category === category) &&
       (!q ||
         r.code.includes(q) ||
-        r.name.toUpperCase().includes(q) ||
+        plainName(r.name).toUpperCase().includes(q) ||
         r.vendor.toUpperCase().includes(q)),
   );
 }
@@ -740,7 +742,7 @@ function itemRow(r: AllItemRow): TableRow {
       <span key="o">
         {num(r.onHand)} {r.unit}
         {r.expired > 0 && (
-          <span className="block text-sm text-neutral-500">
+          <span className="block text-sm text-neutral-600">
             +{num(r.expired)} expired
           </span>
         )}
@@ -843,7 +845,7 @@ function ItemFinder(props: FinderProps) {
                 }`}
               >
                 {c === ALL ? "All" : c}{" "}
-                <span className={on ? "text-navy-100" : "text-neutral-600"}>
+                <span className={on ? "text-navy-100" : "text-neutral-700"}>
                   {n}
                 </span>
               </button>
@@ -852,16 +854,17 @@ function ItemFinder(props: FinderProps) {
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="mt-3 text-base text-neutral-600">No item matches.</p>
+        <p className="mt-3 text-base text-neutral-700">No item matches.</p>
       ) : (
         <div className="mt-5">
           <Table
             head={[
               { label: "Item" },
-              { label: "Status" },
-              { label: "On hand", info: ON_HAND_TIP },
-              { label: "On order", info: ON_ORDER_TIP },
-              { label: "Outlook", wideOnPhone: true },
+              // Outlook gets the room: its sentences wrapped to three lines at the bigger text (D119).
+              { label: "Status", width: "w-[13%]" },
+              { label: "On hand", info: ON_HAND_TIP, width: "w-[11%]" },
+              { label: "On order", info: ON_ORDER_TIP, width: "w-[11%]" },
+              { label: "Outlook", wideOnPhone: true, width: "w-[24%]" },
               { label: "From", underNameOnPhone: true },
             ]}
             groups={[
@@ -929,7 +932,7 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
                     Runs out {day(r.itemRunsOut)}
                   </b>
                 ) : (
-                  <span key="r" className="text-neutral-600">
+                  <span key="r" className="text-neutral-700">
                     Not at risk
                   </span>
                 ),
@@ -1047,7 +1050,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
               </span>
             )}
             {r.dataNote && (
-              <span className="mt-0.5 block text-sm text-neutral-500">
+              <span className="mt-0.5 block text-sm text-neutral-600">
                 {r.dataNote}
               </span>
             )}
@@ -1084,9 +1087,10 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         toGroups={toGroups}
         empty="Nothing to clear right now."
         head={[
-          { label: "Item" },
-          { label: "What's wrong", info: INFO.whatsWrong },
-          { label: "Waste starts", info: INFO.expiresOn },
+          // What's wrong gets the room Waste starts doesn't need (D119).
+          { label: "Item", width: "w-[25%]" },
+          { label: "What's wrong", info: INFO.whatsWrong, width: "w-[33%]" },
+          { label: "Waste starts", info: INFO.expiresOn, width: "w-[16%]" },
           { label: "Where" },
         ]}
       />
@@ -1108,7 +1112,7 @@ function SplitTable<T extends { handled: string | null }>(props: {
       {todo.length > 0 ? (
         <Table head={props.head} groups={props.toGroups(todo)} />
       ) : (
-        <p className="text-sm text-neutral-600">
+        <p className="text-sm text-neutral-700">
           {done.length ? "Everything here is handled." : props.empty}
         </p>
       )}
@@ -1153,7 +1157,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
           ))}
         </colgroup>
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
+          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-700">
             {head.map((h, i) => (
               <th
                 key={h.label}
@@ -1194,7 +1198,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                     className={`px-2 py-2 align-top ${i === 0 ? "pl-3" : ""}`}
                   >
                     {c === "—" ? (
-                      <span aria-label="none" className="text-neutral-500">
+                      <span aria-label="none" className="text-neutral-600">
                         —
                       </span>
                     ) : (
@@ -1242,7 +1246,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                           key={h.label}
                           className={h.wideOnPhone ? "col-span-2" : undefined}
                         >
-                          <dt className="text-sm text-neutral-600">
+                          <dt className="text-sm text-neutral-700">
                             <span className="inline-flex items-center gap-1">
                               {h.label}
                               {h.info && (

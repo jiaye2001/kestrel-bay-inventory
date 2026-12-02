@@ -13,6 +13,12 @@
   --color-navy-900: #0b2545;
 }
 
+/* Everything 12.5% bigger for Dana: Tailwind sizes are in rem, so text and spacing
+   grow together and 14px text becomes about 16px (D119). */
+html {
+  font-size: 112.5%;
+}
+
 /* Light theme only for v1. */
 body {
   background: #f4f6f9;

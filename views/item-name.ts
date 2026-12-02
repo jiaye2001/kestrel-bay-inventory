@@ -32,7 +32,15 @@ function plain(w: string): string {
   return UNITS[up] ?? w.toLowerCase();
 }
 
+// U+2011, a hyphen the browser won't break a line at: "tail-on" and "5-8oz" stay whole (D119).
+export const NB_HYPHEN = "\u2011";
+
 export function itemName(raw: string): string {
   const s = raw.trim().split(/\s+/).map(word).join(" ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  return (s.charAt(0).toUpperCase() + s.slice(1)).replace(/-/g, NB_HYPHEN);
+}
+
+// For the find box: Dana types an ordinary "-".
+export function plainName(name: string): string {
+  return name.replaceAll(NB_HYPHEN, "-");
 }

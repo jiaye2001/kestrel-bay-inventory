@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
 // The tip is placed so it always fits on the screen, on a laptop or a phone (D111).
-const TIP_WIDTH = 288; // w-72
+const TIP_WIDTH = 320; // wider for the bigger text (D119)
 const EDGE = 8; // px kept clear of the screen edge
 
 export default function InfoTip({

@@ -86,8 +86,10 @@ export default function ItemPage({
             >
               KB
             </span>
-            Kestrel Bay
-            <span className="font-normal text-navy-100">· Monday ordering</span>
+            <span className="whitespace-nowrap">Kestrel Bay</span>
+            <span className="hidden font-normal text-navy-100 sm:inline">
+              · Monday ordering
+            </span>
           </Link>
           <span className="text-sm font-medium text-white">
             {longDay(TODAY)}
@@ -142,7 +144,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-3xl">
-          <p className="flex flex-wrap items-center gap-2 text-base text-neutral-600">
+          <p className="flex flex-wrap items-center gap-2 text-base text-neutral-700">
             <span
               className={`rounded-md px-2 py-0.5 text-sm ring-1 ${status.style}`}
             >
@@ -151,12 +153,12 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
             <span className="font-medium text-navy-900">
               {itemName(r.item.description)}
             </span>
-            <span className="text-sm">{r.item.code}</span>
+            <span className="text-sm text-neutral-700">{r.item.code}</span>
           </p>
           <h1 className="mt-2 text-2xl font-semibold leading-snug text-navy-900">
             {story.headline}
           </h1>
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-600">
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-700">
             <span>
               {r.vendorLabel}
               {r.leadWeeks !== null && ` · takes ${weeks(r.leadWeeks)}`}
@@ -176,6 +178,8 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           today={TODAY}
           weekly={r.demand.weekly}
           suggested={r.plan?.orderAtLeast ?? 0}
+          lastsTo={addDays(TODAY, 7 * r.lostWeeks.length - 1)}
+          weeksAfter={r.afterPlan?.weeks ?? []}
           phoneOrders={r.incoming
             .filter((i) => i.source === "phone")
             .map((i) => ({ qty: i.qty, ordered: i.ordered }))}
@@ -235,6 +239,12 @@ function storyFor(r: ItemResult): Story {
   const { action, detail } = actionFor(r); // the same words as the Monday screen (D70)
   const lands = r.earliestArrival ? day(r.earliestArrival) : "";
   const windowEnd = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
+  const after = r.afterPlan
+    ? `${r.afterPlan.weeks.map(num).join(", ")} ${u}`
+    : "";
+  const extraWeek = after
+    ? ` To last longer, the weeks after ${windowEnd} add about ${after}.`
+    : "";
   // What to do today first, then the gap before it lands (D70, D110).
   const shortSteps = (): StepText[] => {
     if (!p) return [];
@@ -242,7 +252,9 @@ function storyFor(r: ItemResult): Story {
     if (p.orderAtLeast > 0) {
       steps.push({
         when: "Today",
-        title: `Order ${num(p.orderAtLeast)} ${u}`,
+        // "At least": it's the floor that lasts to the end of the window, not an order size.
+        // Dana decides how long an order should last; each extra week tells her the cost (D118).
+        title: `Order at least ${num(p.orderAtLeast)} ${u}`,
         // A gap too small to buy for (LOB-MEAT: under a day of sales) is still said
         // honestly, like the Runs out soon table (D106, D116).
         text: `Lands ${lands}${
@@ -252,7 +264,7 @@ function storyFor(r: ItemResult): Story {
           r.earliestArrival > r.runsOut
             ? `, ${daysBetween(r.runsOut, r.earliestArrival)} after it runs out,`
             : ""
-        } and lasts to ${windowEnd}, with ${weeks(r.extraWeeks)} spare in case it's late.`,
+        } and lasts to ${windowEnd}, with ${weeks(r.extraWeeks)} spare in case it's late.${extraWeek}`,
         tone: "plain",
       });
     } else if (coveredBy) {
@@ -291,9 +303,10 @@ function storyFor(r: ItemResult): Story {
                 when: "If it never comes",
                 title:
                   p.orderAtLeast > 0
-                    ? `Order ${num(p.orderAtLeast)} ${u} and buy ~${num(p.missedBefore)} elsewhere`
+                    ? `Order at least ${num(p.orderAtLeast)} ${u} and buy ~${num(p.missedBefore)} elsewhere`
                     : `Buy ~${num(p.missedBefore)} ${u} elsewhere`,
-                text: `A new order can't land before ${lands}. Until then, about ${num(p.missedBefore)} ${u} of sales would be missed.`,
+                // Short: the title already says 538 (D118).
+                text: `A new order can't land before ${lands}.${p.orderAtLeast > 0 ? ` The ${num(p.orderAtLeast)} last to ${windowEnd}${after ? `; to last longer, the weeks after add about ${after}` : ""}.` : ""}`,
                 tone: "red" as const,
               },
             ]
@@ -401,7 +414,7 @@ function Step({ when, title, text, tone }: StepText) {
   }[tone];
   return (
     <div className={`rounded-xl px-4 py-3 ring-1 ${style}`}>
-      <p className={`text-sm ${tone === "plain" ? "text-neutral-600" : ""}`}>
+      <p className={`text-sm ${tone === "plain" ? "text-neutral-700" : ""}`}>
         {when}
       </p>
       <p className="text-xl font-semibold">{title}</p>
@@ -424,70 +437,78 @@ function StockChart({ r }: { r: ItemResult }) {
   const from = firstCoveredWeek(r);
   return (
     <div className="mt-5">
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-neutral-700">
         {r.unit[0].toUpperCase() + r.unit.slice(1)} on the shelf at the start of
         each week
       </p>
-      <div className="mt-2 flex h-36 items-end gap-1 border-b border-neutral-300 sm:gap-2">
-        {ws.map((w, i) => {
-          const ifOrdered = i >= from;
-          return (
-            <div
-              key={w.start}
-              className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
-            >
-              {(w.arriving > 0 || i === from) && (
-                <span className="text-[11px] font-medium text-navy-600">
-                  +{num(i === from ? w.arriving + order : w.arriving)}
-                </span>
-              )}
-              {!ifOrdered && (
-                <span
-                  className={`text-[11px] sm:text-xs ${w.startStock === 0 ? "font-medium text-red-700" : "text-neutral-700"}`}
+      {/* Each week needs about 2.5rem for its date and its −N. On a phone a 14-week chart is
+          wider than the screen, so it scrolls sideways instead of squeezing the labels (D119). */}
+      <div className="-mx-1 overflow-x-auto px-1">
+        <div style={{ minWidth: `${ws.length * 2.5}rem` }}>
+          <div className="mt-2 flex h-24 items-end gap-1 border-b border-neutral-300 sm:gap-2">
+            {ws.map((w, i) => {
+              const ifOrdered = i >= from;
+              return (
+                <div
+                  key={w.start}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
                 >
-                  {num(w.startStock)}
-                </span>
-              )}
-              <div
-                className={`w-full max-w-10 rounded-t ${
-                  ifOrdered
-                    ? "border-2 border-dashed border-navy-600 bg-navy-50"
-                    : w.startStock === 0
-                      ? "bg-red-500"
-                      : "bg-navy-100"
-                }`}
-                style={{
-                  height: ifOrdered
-                    ? "40px"
-                    : `${Math.max(3, (w.startStock / max) * 100)}px`,
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-1 flex gap-1 sm:gap-2">
-        {ws.map((w, i) => (
-          <div
-            key={w.start}
-            className="min-w-0 flex-1 text-center text-[11px] leading-tight text-neutral-600 sm:text-xs"
-          >
-            {day(w.start)
-              .split(" ")
-              .map((x, j) => (
-                <span key={j} className="block">
-                  {x}
-                </span>
-              ))}
-            {i < from && w.missed > 0 && (
-              <span className="block font-medium text-red-700">
-                −{num(w.missed)}
-              </span>
-            )}
+                  {(w.arriving > 0 || i === from) && (
+                    <span className="text-sm font-semibold text-navy-600">
+                      +{num(i === from ? w.arriving + order : w.arriving)}
+                    </span>
+                  )}
+                  {!ifOrdered && (
+                    <span
+                      className={`text-xs sm:text-sm ${w.startStock === 0 ? "font-medium text-red-700" : "text-neutral-700"}`}
+                    >
+                      {num(w.startStock)}
+                    </span>
+                  )}
+                  <div
+                    className={`w-full max-w-10 rounded-t ${
+                      ifOrdered
+                        ? "border-2 border-dashed border-navy-600 bg-navy-50"
+                        : w.startStock === 0
+                          ? "bg-red-500"
+                          : "bg-navy-100"
+                    }`}
+                    style={{
+                      height: ifOrdered
+                        ? "32px"
+                        : // a third shorter than before, so What we have comes sooner (D119)
+                          `${Math.max(3, (w.startStock / max) * 64)}px`,
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
-        ))}
+          <div className="mt-1 flex gap-1 sm:gap-2">
+            {ws.map((w, i) => (
+              <div
+                key={w.start}
+                className="min-w-0 flex-1 text-center text-xs leading-tight text-neutral-700 sm:text-sm"
+              >
+                {day(w.start)
+                  .split(" ")
+                  .map((x, j) => (
+                    <span key={j} className="block">
+                      {x}
+                    </span>
+                  ))}
+                {i < from && w.missed > 0 && (
+                  // The number that matters most: as big as the dates, and bold (D119).
+                  <span className="block text-sm font-semibold text-red-700 sm:text-base">
+                    −{num(w.missed)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-600">
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-700">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-red-500" /> empty
           shelf
@@ -517,7 +538,7 @@ function LotChart({ r }: { r: ItemResult }) {
   const max = Math.max(1, ...lots.map((l) => l.qty));
   return (
     <div className="mt-5 space-y-3">
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-neutral-700">
         {r.demand.weekly > 0
           ? "Each batch at our week-by-week sales forecast, oldest first"
           : "Each batch. With no sales, none of it sells before it expires."}
@@ -532,7 +553,7 @@ function LotChart({ r }: { r: ItemResult }) {
                 {locationName(l.location)} · expires{" "}
                 {l.expiryDate ? day(l.expiryDate) : "—"}
               </span>
-              <span className="text-neutral-600">
+              <span className="text-neutral-700">
                 {num(l.qty)} {r.unit}
               </span>
             </div>
@@ -555,13 +576,13 @@ function LotChart({ r }: { r: ItemResult }) {
             <p className="text-sm">
               {lost > 0 ? (
                 <>
-                  <span className="text-neutral-600">{num(sells)} sell</span> ·{" "}
+                  <span className="text-neutral-700">{num(sells)} sell</span> ·{" "}
                   <span className="font-medium text-red-700">
                     {num(lost)} expire
                   </span>
                 </>
               ) : (
-                <span className="text-neutral-600">
+                <span className="text-neutral-700">
                   All {num(l.qty)} sell in time
                 </span>
               )}
@@ -569,7 +590,7 @@ function LotChart({ r }: { r: ItemResult }) {
           </div>
         );
       })}
-      <p className="flex flex-wrap gap-x-4 text-sm text-neutral-600">
+      <p className="flex flex-wrap gap-x-4 text-sm text-neutral-700">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-navy-100" /> sells
           before it expires
@@ -706,14 +727,14 @@ function WhatWeHave({ r }: { r: ItemResult }) {
       }
     >
       {lots.length === 0 ? (
-        <p className="text-sm text-neutral-600">No sellable stock.</p>
+        <p className="text-sm text-neutral-700">No sellable stock.</p>
       ) : (
         <MiniTable
           head={["Where", "Qty", "Expires"]}
           rows={lots.map((l) => [
             <span key="w">
               {locationName(l.location)}
-              <span className="block text-sm text-neutral-500">
+              <span className="block text-sm text-neutral-600">
                 Lot {l.lotNo ?? "—"}
                 {l.location === HARBOR &&
                   l.receivedDate &&
@@ -738,7 +759,7 @@ function WhatWeHave({ r }: { r: ItemResult }) {
           ])}
         />
       )}
-      <ul className="mt-2 space-y-1 text-sm text-neutral-600">
+      <ul className="mt-2 space-y-1 text-sm text-neutral-700">
         {r.stock.notCounted.map((n, i) => (
           <li key={i}>
             {locationName(n.location)}: {num(n.qty)} {r.unit} (not counted)
@@ -783,9 +804,9 @@ function WhatWeSell({ r }: { r: ItemResult }) {
       {/* The two inputs, then the numbers we actually plan with, week by week (D38, D70). */}
       {/* Label and value side by side, so the eye doesn't cross the whole card (D113). */}
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
-        <dt className="text-neutral-600">Last {RECENT_WEEKS} weeks</dt>
+        <dt className="text-neutral-700">Last {RECENT_WEEKS} weeks</dt>
         <dd className="font-medium text-navy-900">{num(d.recentAvg)} a week</dd>
-        <dt className="inline-flex items-center gap-1 text-neutral-600">
+        <dt className="inline-flex items-center gap-1 text-neutral-700">
           Same weeks last year
           <InfoTip
             text={`Last year: ${dayYear(d.lastYearFrom)} to ${dayYear(d.lastYearTo)}. Weeks with no sales are skipped (we were out of stock).`}
@@ -816,7 +837,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
         </p>
       )}
       {d.stopped && (
-        <p className="mt-1 text-sm text-neutral-600">
+        <p className="mt-1 text-sm text-neutral-700">
           No sales in the last {RECENT_WEEKS} weeks
           {d.lastSale ? ` (last sale ${dayYear(d.lastSale)})` : ""}.
         </p>
@@ -824,7 +845,7 @@ function WhatWeSell({ r }: { r: ItemResult }) {
 
       <h3 className="mt-4 text-sm font-medium">Booked, not shipped yet</h3>
       {r.booked.length === 0 ? (
-        <p className="text-sm text-neutral-600">None.</p>
+        <p className="text-sm text-neutral-700">None.</p>
       ) : (
         <>
           <MiniTable
@@ -888,7 +909,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
               {p.late && <Tag tone="amber">Late, arrival unknown</Tag>}
               {p.source === "phone" && <Tag tone="gray">You told the app</Tag>}
             </p>
-            <ul className="mt-1 space-y-0.5 text-neutral-600">
+            <ul className="mt-1 space-y-0.5 text-neutral-700">
               <li>Ordered {dayYear(p.ordered)}</li>
               <li>
                 We estimated: {dayYear(p.estimate)} (ordered + {r.leadWeeks}{" "}
@@ -911,7 +932,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
       {r.flags
         .filter((f) => f.includes("listed twice"))
         .map((f) => (
-          <p key={f} className="mt-2 text-sm text-neutral-600">
+          <p key={f} className="mt-2 text-sm text-neutral-700">
             {f}
           </p>
         ))}
@@ -940,7 +961,7 @@ function WeekByWeek({ r }: { r: ItemResult }) {
           when they're bigger. The forecast itself is under "What we sell". */}
       <table className="w-full text-base">
         <thead>
-          <tr className="border-b border-neutral-200 text-left align-bottom text-sm text-neutral-600">
+          <tr className="border-b border-neutral-200 text-left align-bottom text-sm text-neutral-700">
             <th className="py-1 pr-3">Week of</th>
             <th className="pr-3">We plan for</th>
             <th className="pr-3">Arriving</th>
@@ -955,7 +976,7 @@ function WeekByWeek({ r }: { r: ItemResult }) {
           {weeks.map((w, i) => (
             <tr
               key={w.start}
-              className={`border-b border-neutral-100 ${i >= from ? "text-neutral-500" : ""}`}
+              className={`border-b border-neutral-100 ${i >= from ? "text-neutral-600" : ""}`}
             >
               <td className="whitespace-nowrap py-1 pr-3">{day(w.start)}</td>
               <td className="pr-3">
@@ -990,7 +1011,7 @@ function WeekByWeek({ r }: { r: ItemResult }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-sm text-neutral-600">
+      <p className="mt-2 text-sm text-neutral-700">
         We plan for our expected sales, or the booked orders when they&apos;re
         bigger (marked &ldquo;booked&rdquo;), so nothing is counted twice.
         &ldquo;Short&rdquo; is sales we&apos;d miss that week.
@@ -1059,7 +1080,7 @@ function Card({
         </span>
         <span className="text-right text-neutral-700">
           {total}
-          {sub && <span className="block text-sm text-neutral-500">{sub}</span>}
+          {sub && <span className="block text-sm text-neutral-600">{sub}</span>}
         </span>
       </summary>
       {/* Capped width: rows and tables stay readable on a wide screen (D113). */}
@@ -1080,7 +1101,7 @@ function MiniTable({
   return (
     <table className="w-full text-base">
       <thead>
-        <tr className="border-b border-neutral-200 text-left text-sm text-neutral-600">
+        <tr className="border-b border-neutral-200 text-left text-sm text-neutral-700">
           {head.map((h, i) => (
             <th key={i} className="py-1 font-medium">
               {h}

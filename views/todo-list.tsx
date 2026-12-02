@@ -26,7 +26,7 @@ export type TodoItem = {
 const TILE = {
   red: "bg-red-50 text-red-900",
   orange: "bg-orange-50 text-orange-900",
-  gray: "bg-neutral-100 text-neutral-600",
+  gray: "bg-neutral-100 text-neutral-700",
 };
 
 const GRID = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3";
@@ -43,7 +43,7 @@ function TodoRow({ t }: { t: TodoItem }) {
           className={`flex min-h-[3.75rem] flex-col justify-center rounded-lg py-1.5 text-center leading-tight ${TILE[t.tone]}`}
         >
           {t.tileTop && (
-            <span className="block text-xs font-medium uppercase tracking-wide">
+            <span className="block text-sm font-medium uppercase tracking-wide">
               {t.tileTop}
             </span>
           )}
@@ -51,19 +51,19 @@ function TodoRow({ t }: { t: TodoItem }) {
             {t.tile}
           </span>
           {t.tileBottom && (
-            <span className="block text-xs">{t.tileBottom}</span>
+            <span className="block text-sm">{t.tileBottom}</span>
           )}
         </span>
         <span className="min-w-0">
-          <span className="block text-sm text-neutral-600">
+          <span className="block text-sm text-neutral-700">
             {t.name}
             {t.late && (
-              <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-xs text-yellow-900 ring-1 ring-yellow-300">
+              <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-sm text-yellow-900 ring-1 ring-yellow-300">
                 late order
               </span>
             )}
             {t.harbor && (
-              <span className="ml-2 whitespace-nowrap rounded bg-navy-50 px-1.5 py-0.5 text-xs text-navy-800 ring-1 ring-navy-100">
+              <span className="ml-2 whitespace-nowrap rounded bg-navy-50 px-1.5 py-0.5 text-sm text-navy-800 ring-1 ring-navy-100">
                 {t.harbor}
               </span>
             )}
@@ -71,11 +71,11 @@ function TodoRow({ t }: { t: TodoItem }) {
           <span className="block text-base font-semibold text-navy-900">
             {t.action}
             {t.sub && (
-              <span className="font-normal text-neutral-600"> · {t.sub}</span>
+              <span className="font-normal text-neutral-700"> · {t.sub}</span>
             )}
           </span>
           {t.detail && (
-            <span className="block text-sm text-neutral-500">{t.detail}</span>
+            <span className="block text-sm text-neutral-700">{t.detail}</span>
           )}
         </span>
       </Link>
@@ -107,14 +107,14 @@ export function TodoSection(props: {
         </h2>
       </div>
       {props.items.length === 0 ? (
-        <p className="px-5 py-4 text-base text-neutral-600">{props.empty}</p>
+        <p className="px-5 py-4 text-base text-neutral-700">{props.empty}</p>
       ) : (
         <ul className="divide-y divide-neutral-100">
           {props.items.map((t) => [
             t.groupStart && (
               <li
                 key={`${t.code}-group`}
-                className="bg-neutral-50 px-5 py-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500"
+                className="bg-neutral-50 px-5 py-1.5 text-sm font-medium uppercase tracking-wide text-neutral-600"
               >
                 {t.groupStart}
               </li>
@@ -148,8 +148,8 @@ export function DoneSection({
   return (
     <section className="rounded-xl border border-neutral-200 bg-white px-5 py-3 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-neutral-600">✓ Done</h2>
-        <span className="text-sm text-neutral-500">
+        <h2 className="text-base font-semibold text-neutral-700">✓ Done</h2>
+        <span className="text-sm text-neutral-600">
           {items.length === 0 ? "Nothing yet" : `${items.length}`}
         </span>
       </div>
@@ -168,7 +168,7 @@ export function DoneSection({
                   <span className="shrink-0 text-green-800">· {d.said}</span>
                 </span>
                 {d.note && (
-                  <span className="block truncate text-neutral-600">
+                  <span className="block truncate text-neutral-700">
                     &ldquo;{d.note}&rdquo;
                   </span>
                 )}
@@ -210,7 +210,7 @@ export function VendorsPanel({ vendors }: { vendors: Vendor[] }) {
           <li key={v.code} className="px-5 py-2.5">
             <p className="flex items-baseline justify-between gap-2">
               <span className="font-semibold text-navy-900">{v.name}</span>
-              <span className="whitespace-nowrap text-sm text-neutral-500">
+              <span className="whitespace-nowrap text-sm text-neutral-600">
                 {v.region} · {v.leadWeeks} wk
               </span>
             </p>

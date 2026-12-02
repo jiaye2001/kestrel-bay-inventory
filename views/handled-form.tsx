@@ -24,7 +24,9 @@ type Props = {
   vendorName: string; // "Bien Xanh"
   today: string;
   weekly: number; // usual weekly sales, for the "is that right?" check
-  suggested: number; // what the app says to order; any amount is fine (D112)
+  suggested: number; // the least to order; any amount is fine (D112, D118)
+  lastsTo: string; // the suggested amount lasts to this day
+  weeksAfter: number[]; // the forecast for the weeks past lastsTo (D118)
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
   canOrder: boolean; // false for old-system, discontinued and Stock to clear items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
@@ -163,7 +165,7 @@ function Dialog(props: Props & { onClose: () => void }) {
         )}
 
         {kind === "know" && (
-          <p className="mt-3 text-sm text-neutral-600">
+          <p className="mt-3 text-sm text-neutral-700">
             {props.stuck && "Discounting or dumping it? "}Hidden for{" "}
             {HANDLED_DAYS} days. Numbers don&apos;t change.
           </p>
@@ -219,7 +221,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                   </select>
                 </label>
               ) : (
-                <span className="self-end pb-2 text-base text-neutral-500">
+                <span className="self-end pb-2 text-base text-neutral-600">
                   {props.unit}
                 </span>
               )}
@@ -241,13 +243,25 @@ function Dialog(props: Props & { onClose: () => void }) {
               />
             </label>
             {props.suggested > 0 && (
-              <p className="col-span-2 -mt-1 text-sm text-neutral-600">
-                Suggested: {props.suggested.toLocaleString("en-US")}{" "}
-                {props.unit}. Enter what you actually ordered.
+              <p className="col-span-2 -mt-1 text-sm text-neutral-700">
+                At least {props.suggested.toLocaleString("en-US")} {props.unit}{" "}
+                to last to {day(props.lastsTo)}.
+                {/* A worked example, so "the weeks after" becomes one number (D118). */}
+                {props.weeksAfter.length > 0 &&
+                  ` To last to ${day(addDays(props.lastsTo, 7 * props.weeksAfter.length))}: ${[
+                    props.suggested,
+                    ...props.weeksAfter,
+                  ]
+                    .map((n) => n.toLocaleString("en-US"))
+                    .join(" + ")} = ${(
+                    props.suggested +
+                    props.weeksAfter.reduce((a, b) => a + b, 0)
+                  ).toLocaleString("en-US")}.`}{" "}
+                Enter what you actually ordered.
               </p>
             )}
             {converted && entered > 0 && (
-              <p className="col-span-2 text-sm text-neutral-600">
+              <p className="col-span-2 text-sm text-neutral-700">
                 ={" "}
                 <b className="text-navy-900">
                   {qtyNum.toLocaleString("en-US")} {props.unit}
@@ -260,7 +274,7 @@ function Dialog(props: Props & { onClose: () => void }) {
             {arrival && (
               <p className="col-span-2 flex items-center gap-1 text-base text-navy-900">
                 Arrives around <b>{day(arrival)}</b>
-                <span className="text-neutral-600">
+                <span className="text-neutral-700">
                   (ordered + {props.leadWeeks} weeks)
                 </span>
                 <InfoTip text="When the real PO shows up in BlueTide, it replaces this." />
@@ -349,7 +363,7 @@ function ToggleOption(props: {
       className={`rounded-md px-3 py-2 text-sm font-medium transition-colors duration-300 ${
         props.checked
           ? "bg-white text-navy-900 shadow-sm ring-1 ring-navy-600"
-          : "text-neutral-600 hover:text-navy-900"
+          : "text-neutral-700 hover:text-navy-900"
       }`}
     >
       {props.label}
