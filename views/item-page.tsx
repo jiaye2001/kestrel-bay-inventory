@@ -153,6 +153,7 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           vendorName={r.vendorName}
           today={TODAY}
           weekly={r.demand.weekly}
+          suggested={r.plan?.orderAtLeast ?? 0}
           phoneOrders={r.incoming
             .filter((i) => i.source === "phone")
             .map((i) => ({ qty: i.qty, ordered: i.ordered }))}
@@ -503,12 +504,21 @@ function LotChart({ r }: { r: ItemResult }) {
                 {num(l.qty)} {r.unit}
               </span>
             </div>
-            <div
-              className="mt-1 flex h-5 overflow-hidden rounded"
-              style={{ width: `${(l.qty / max) * 100}%` }}
-            >
-              <div className="bg-navy-100" style={{ flex: sells }} />
-              <div className="bg-red-500" style={{ flex: lost }} />
+            {/* A framed track: the full width is the biggest batch, so each bar's end
+                shows where it stops. A softer red for what expires (D113). */}
+            <div className="mt-1 h-5 w-full overflow-hidden rounded bg-white ring-1 ring-neutral-300">
+              <div
+                className="flex h-full"
+                style={{ width: `${(l.qty / max) * 100}%` }}
+              >
+                <div className="bg-navy-100" style={{ flex: sells }} />
+                {lost > 0 && (
+                  <div
+                    className="border-l-2 border-white bg-red-300"
+                    style={{ flex: lost }}
+                  />
+                )}
+              </div>
             </div>
             <p className="text-sm">
               {lost > 0 ? (
@@ -533,8 +543,11 @@ function LotChart({ r }: { r: ItemResult }) {
           before it expires
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-red-500" />{" "}
+          <span className="inline-block h-3 w-3 rounded-sm bg-red-300" />{" "}
           expires unsold
+        </span>
+        <span>
+          Full bar = {num(max)} {r.unit}
         </span>
       </p>
     </div>
@@ -735,30 +748,29 @@ function WhatWeSell({ r }: { r: ItemResult }) {
   return (
     <Card title="What we sell" total={d.stopped ? "Not selling" : sellRange(r)}>
       {/* The two inputs, then the numbers we actually plan with, week by week (D38, D70). */}
-      <ul className="space-y-1 text-sm">
-        <li className="flex justify-between">
-          <span>Last {RECENT_WEEKS} weeks</span>
-          <span>{num(d.recentAvg)} a week</span>
-        </li>
-        <li className="flex justify-between">
-          <span className="inline-flex items-center gap-1">
-            Same weeks last year
-            <InfoTip
-              text={`Last year: ${dayYear(d.lastYearFrom)} to ${dayYear(d.lastYearTo)}. Weeks with no sales are skipped (we were out of stock).`}
-            />
+      {/* Label and value side by side, so the eye doesn't cross the whole card (D113). */}
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt className="text-neutral-600">Last {RECENT_WEEKS} weeks</dt>
+        <dd className="font-medium text-navy-900">{num(d.recentAvg)} a week</dd>
+        <dt className="inline-flex items-center gap-1 text-neutral-600">
+          Same weeks last year
+          <InfoTip
+            text={`Last year: ${dayYear(d.lastYearFrom)} to ${dayYear(d.lastYearTo)}. Weeks with no sales are skipped (we were out of stock).`}
+          />
+        </dt>
+        <dd className="font-medium text-navy-900">
+          {num(d.lastYearAvg)} a week on average
+        </dd>
+      </dl>
+      {!d.stopped && planned.length > 0 && (
+        <p className="mt-2 text-sm text-neutral-700">
+          Each week we expect the higher of the two:{" "}
+          <span className="font-medium text-navy-900">
+            {planned.slice(0, 8).map(num).join(", ")}
+            {planned.length > 8 ? ", …" : ""}
           </span>
-          <span>{num(d.lastYearAvg)} a week on average</span>
-        </li>
-        {!d.stopped && planned.length > 0 && (
-          <li className="pt-1 text-neutral-700">
-            Each week we expect the higher of the two:{" "}
-            <span className="font-medium text-navy-900">
-              {planned.slice(0, 8).map(num).join(", ")}
-              {planned.length > 8 ? ", …" : ""}
-            </span>
-          </li>
-        )}
-      </ul>
+        </p>
+      )}
       {d.stopped && (
         <p className="mt-1 text-sm text-neutral-600">
           No sales in the last {RECENT_WEEKS} weeks
@@ -1007,7 +1019,10 @@ function Card({
           {sub && <span className="block text-sm text-neutral-500">{sub}</span>}
         </span>
       </summary>
-      <div className="px-5 pb-4">{children}</div>
+      {/* Capped width: rows and tables stay readable on a wide screen (D113). */}
+      <div className="px-5 pb-4">
+        <div className="max-w-3xl">{children}</div>
+      </div>
     </details>
   );
 }
