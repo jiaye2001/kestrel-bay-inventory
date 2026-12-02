@@ -12,7 +12,7 @@ The kickoff call's playback was the spec: one screen, real lead times, open POs 
 
 The Monday screen is a to-do list: a date, the item, and one thing to do.
 
-- **Runs out soon:** items that run short before a new order could arrive, soonest first. For example, lobster tails run out Nov 30: *Order 160 cases · buy ~80 elsewhere*, because nothing ordered today lands before Dec 7. Items that are only OK if an overdue PO arrives are in the same list with a **late order** tag, which Dana asked to see.
+- **Runs out soon:** items that run short before a new order could arrive, soonest first. For example, lobster tails run out Nov 30: *Order at least 160 cases · buy ~80 cases elsewhere*, because nothing ordered today lands before Dec 7. "At least" is the amount that lasts to the end of the window (Dec 20). How long an order should last is Dana's call (containers, minimums, storage), so the item page shows what each extra week adds. Items that are only OK if an overdue PO arrives are in the same list with a **late order** tag, which Dana asked to see.
 - **Stock to clear** (what we're stuck with): stock with under six months left (or that will be before it sells), expired stock, and long stock at Harbor, by the day the loss starts. For example, *~577 cases won't sell in time* for the 6 oz salmon, with 1,050 cases sitting at Harbor.
 - **Side column:** find any item, call or email a vendor, and **Done**: what Dana already told the app.
 - **Item page:** one sentence, the next steps in time order, a chart, and every lot, sale, booked order and PO behind it under *Show the math*.

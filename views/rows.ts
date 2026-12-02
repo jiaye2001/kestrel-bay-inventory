@@ -193,7 +193,7 @@ export function actionFor(r: ItemResult): {
   }
   if (order > 0)
     return {
-      action: `Order ${num(order)} ${r.unit}`,
+      action: `Order at least ${num(order)} ${r.unit}`, // the floor, not an order size (D118)
       actionSub: showGap
         ? `buy ~${num(missed)} ${r.unit} elsewhere`
         : undefined,
