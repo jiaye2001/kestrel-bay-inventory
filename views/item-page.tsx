@@ -27,6 +27,11 @@ import { itemName } from "./item-name";
 import { WAS_DUE_TIP } from "./tips";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+// "a day", "3 days": how far apart two ISO dates are.
+function daysBetween(from: string, to: string) {
+  const n = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+  return n === 1 ? "a day" : `${n} days`;
+}
 const weeks = (n: number | null) => `${n} ${n === 1 ? "week" : "weeks"}`; // "1 week", not "1 weeks"
 
 const STATUS = {
@@ -43,6 +48,16 @@ const STATUS = {
     style: "bg-orange-50 text-orange-800 ring-orange-200",
   },
   ok: { label: "OK", style: "bg-green-50 text-green-800 ring-green-200" },
+  // Same tags as the All items list, so an item never says "OK" on one page and
+  // "Not selling" on the other (D116).
+  notSelling: {
+    label: "Not selling",
+    style: "bg-neutral-100 text-neutral-700 ring-neutral-300",
+  },
+  old: {
+    label: "Old item",
+    style: "bg-neutral-100 text-neutral-700 ring-neutral-300",
+  },
 };
 
 const SIX_MONTHS = `${SIX_MONTH_LINE_MONTHS} months`; // "6 months"
@@ -87,7 +102,14 @@ export default function ItemPage({
 }
 
 function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
-  const status = STATUS[r.status];
+  const status =
+    STATUS[
+      r.status === "ok" && r.dead
+        ? "old"
+        : r.status === "ok" && r.demand.stopped
+          ? "notSelling"
+          : r.status
+    ];
   const story = storyFor(r);
 
   // Conclusion first, then the evidence, then the details folded away (D52).
@@ -206,7 +228,7 @@ type Story = {
 function storyFor(r: ItemResult): Story {
   const u = r.unit;
   const p = r.plan;
-  const { gapEnds, coveredBy } = gapFor(r);
+  const { gapEnds, coveredBy, worthMentioning } = gapFor(r);
   const late = r.incoming
     .filter((i) => i.late)
     .sort((a, b) => b.qty - a.qty)[0];
@@ -221,7 +243,16 @@ function storyFor(r: ItemResult): Story {
       steps.push({
         when: "Today",
         title: `Order ${num(p.orderAtLeast)} ${u}`,
-        text: `Lands ${lands} and lasts to ${windowEnd}, with ${weeks(r.extraWeeks)} spare in case it's late.`,
+        // A gap too small to buy for (LOB-MEAT: under a day of sales) is still said
+        // honestly, like the Runs out soon table (D106, D116).
+        text: `Lands ${lands}${
+          !worthMentioning &&
+          r.runsOut &&
+          r.earliestArrival &&
+          r.earliestArrival > r.runsOut
+            ? `, ${daysBetween(r.runsOut, r.earliestArrival)} after it runs out,`
+            : ""
+        } and lasts to ${windowEnd}, with ${weeks(r.extraWeeks)} spare in case it's late.`,
         tone: "plain",
       });
     } else if (coveredBy) {
@@ -232,7 +263,7 @@ function storyFor(r: ItemResult): Story {
         tone: "plain",
       });
     }
-    if (p.missedBefore > 0) {
+    if (worthMentioning) {
       steps.push({
         when: `${dayRange(r.runsOut!, addDays(gapEnds, -1))}, before ${p.orderAtLeast > 0 ? "it lands" : "any new order lands"}`,
         title: `Buy ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
@@ -320,7 +351,8 @@ function storyFor(r: ItemResult): Story {
         ? {
             when: "Before it expires",
             title: "Discount or dump it",
-            text: `${under > 0 ? `${num(under)} ${u} have under ${SIX_MONTHS} left` : `${num(soon)} ${u} will have under ${SIX_MONTHS} left before they sell`}, so chefs won't pay full price.${
+            // SAL-POR8: say the 320 crossing soon too, so "about 25" isn't read as part of the 380 (D116).
+            text: `${under > 0 ? `${num(under)} ${u} have under ${SIX_MONTHS} left${soon > 0 ? ` and ${num(soon)} more will before they sell` : ""}` : `${num(soon)} ${u} will have under ${SIX_MONTHS} left before they sell`}, so chefs won't pay full price.${
               r.expiresUnsold.qty > 0
                 ? ` About ${num(r.expiresUnsold.qty)} won't sell before they expire.`
                 : ""
@@ -732,13 +764,14 @@ function WhatWeHave({ r }: { r: ItemResult }) {
   );
 }
 
-// "33–98 a week over the next 4 weeks": the same numbers as the week table, not one average.
+// "Expect 33–98 cases a week": the same numbers as the week table, not one average.
+// "Expect" and the unit make it read as a forecast, not a guess (D117).
 function sellRange(r: ItemResult): string {
   const ws = (r.lostWeeks.length ? r.lostWeeks : r.weeks).map((w) => w.planned);
   if (ws.length === 0) return `${num(r.demand.weekly)} a week`;
   const lo = Math.min(...ws);
   const hi = Math.max(...ws);
-  return `${lo === hi ? num(lo) : `${num(lo)}–${num(hi)}`} a week, next ${ws.length} weeks`;
+  return `Expect ${lo === hi ? num(lo) : `${num(lo)}–${num(hi)}`} ${unitFor(hi, r.unit)} a week`;
 }
 
 function WhatWeSell({ r }: { r: ItemResult }) {
@@ -769,6 +802,17 @@ function WhatWeSell({ r }: { r: ItemResult }) {
             {planned.slice(0, 8).map(num).join(", ")}
             {planned.length > 8 ? ", …" : ""}
           </span>
+        </p>
+      )}
+      {/* Where "the next N weeks" comes from, said once here instead of in the summary (D117). */}
+      {!d.stopped && planned.length > 0 && r.leadWeeks !== null && (
+        <p className="mt-1 text-sm text-neutral-700">
+          Looking {weeks(planned.length)} ahead: {weeks(r.leadWeeks)} to ship +{" "}
+          {r.extraWeeks} spare
+          {planned.length > r.leadWeeks + (r.extraWeeks ?? 0)
+            ? ", and on to the last booked order"
+            : ""}
+          .
         </p>
       )}
       {d.stopped && (
@@ -850,11 +894,10 @@ function WhatsComing({ r }: { r: ItemResult }) {
                 We estimated: {dayYear(p.estimate)} (ordered + {r.leadWeeks}{" "}
                 weeks)
               </li>
-              <li className={p.late ? "text-amber-800" : "text-neutral-600"}>
-                {p.late
-                  ? "Not counted: arrival unknown"
-                  : `Counted from ${day(p.estimate)}`}
-              </li>
+              {/* "Counted from" was always the estimate again, so it read as a second date (D117). */}
+              {p.late && (
+                <li className="text-amber-800">Not counted: arrival unknown</li>
+              )}
               {p.blueTideDue && (
                 <li className="inline-flex items-center gap-1">
                   BlueTide said: {dayYear(p.blueTideDue)}

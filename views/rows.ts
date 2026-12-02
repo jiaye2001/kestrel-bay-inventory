@@ -186,14 +186,17 @@ export function actionFor(r: ItemResult): {
     return {
       action: `Call ${r.vendorName} about the late order`,
       // The late PO isn't counted, so missed is what's short if it never comes (D108).
-      actionSub: missed > 0 ? `or buy ~${num(missed)} elsewhere` : undefined,
+      actionSub:
+        missed > 0 ? `or buy ~${num(missed)} ${r.unit} elsewhere` : undefined,
       detail: late ? `${late.ref}, ${num(late.qty)} ${r.unit}` : undefined,
     };
   }
   if (order > 0)
     return {
       action: `Order ${num(order)} ${r.unit}`,
-      actionSub: showGap ? `buy ~${num(missed)} elsewhere` : undefined,
+      actionSub: showGap
+        ? `buy ~${num(missed)} ${r.unit} elsewhere`
+        : undefined,
     };
   if (missed > 0)
     return {

@@ -506,7 +506,7 @@ function doThisLine(r: RunsOutRow): string | null {
   const gap = `${day(r.runsOut)} – ${day(addDays(r.gapEnds, -1))}`;
   if (r.orderAtLeast > 0)
     return r.showGap
-      ? `plus buy ~${num(r.missedBefore)} elsewhere for ${gap}`
+      ? `plus buy ~${num(r.missedBefore)} ${r.unit} elsewhere for ${gap}`
       : // "in time" only when it truly is: LOB-MEAT lands the day after it runs out, a gap
         // too small to list (under a day of sales), so it just says when it lands.
         // Say a small gap honestly, even when it's too small to buy for (D106).
@@ -571,7 +571,7 @@ function RunsOutTable({
       // What a new order would do if the late one never comes (D109).
       arrives: day(r.earliestArrival),
       action: r.action,
-      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} elsewhere` : ""}`,
+      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} ${r.unit} elsewhere` : ""}`,
     })),
   ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const toGroups = (list: OrderTableRow[]): TableGroup[] =>
@@ -596,7 +596,7 @@ function RunsOutTable({
             <span key="s">
               <b>{r.action}</b>
               {r.line && (
-                <span className="block text-sm text-neutral-600">{r.line}</span>
+                <span className="block text-sm text-neutral-700">{r.line}</span>
               )}
             </span>,
             r.vendor,
@@ -1017,7 +1017,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         cells: [
           <span key="i">
             <ItemLink code={r.code} name={r.name} handled={r.handled} />
-            <span className="mt-0.5 block text-sm text-neutral-600">
+            <span className="mt-0.5 block text-sm text-neutral-700">
               {r.vendor}
             </span>
           </span>,
@@ -1026,7 +1026,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           <span key="a">
             <b className="font-semibold text-navy-900">{r.action}</b>
             {sixMonthLine(r) && (
-              <span className="mt-0.5 block text-sm text-neutral-600">
+              <span className="mt-0.5 block text-sm text-neutral-700">
                 {sixMonthLine(r)}
               </span>
             )}
@@ -1036,7 +1036,7 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             {r.expired > 0 && r.dateLabel === "loss from" ? (
               <>
                 <b className="font-semibold">Already started</b>
-                <span className="block whitespace-nowrap text-sm text-neutral-600">
+                <span className="block whitespace-nowrap text-sm text-neutral-700">
                   more from {dayYear(r.dateOn)}
                 </span>
               </>
@@ -1226,7 +1226,7 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
                     {r.cells[0]}
                     {r.cells.map((c, i) =>
                       head[i].underNameOnPhone && !isEmpty(c) ? (
-                        <div key={i} className="text-sm text-neutral-600">
+                        <div key={i} className="text-sm text-neutral-700">
                           {c}
                         </div>
                       ) : null,
