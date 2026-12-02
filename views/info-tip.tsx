@@ -1,7 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
+// The tip is placed so it always fits on the screen, on a laptop or a phone (D111).
+const TIP_WIDTH = 288; // w-72
+const EDGE = 8; // px kept clear of the screen edge
+
 export default function InfoTip({
   text,
   alignRight,
@@ -9,9 +13,25 @@ export default function InfoTip({
   text: string;
   alignRight?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const [place, setPlace] = useState({ left: 0, width: TIP_WIDTH });
+  const ref = useRef<HTMLSpanElement>(null);
+  const setOpen = (v: boolean) => {
+    if (v && ref.current) {
+      const box = ref.current.getBoundingClientRect();
+      const width = Math.min(TIP_WIDTH, window.innerWidth - 2 * EDGE);
+      // Start under the ⓘ (or end at it, for columns on the right), then slide it back on screen.
+      const wanted = alignRight ? box.right - width : box.left;
+      const fits = Math.min(
+        Math.max(wanted, EDGE),
+        window.innerWidth - EDGE - width,
+      );
+      setPlace({ left: fits - box.left, width });
+    }
+    setOpenState(v);
+  };
   return (
-    <span className="relative inline-flex">
+    <span ref={ref} className="relative inline-flex">
       <button
         type="button"
         aria-label="How this is calculated"
@@ -32,7 +52,8 @@ export default function InfoTip({
       {open && (
         <span
           role="tooltip"
-          className={`absolute ${alignRight ? "right-0" : "left-0"} top-7 z-10 w-72 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
+          style={{ left: place.left, width: place.width }}
+          className={`absolute top-7 z-10 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
         >
           {text}
         </span>
