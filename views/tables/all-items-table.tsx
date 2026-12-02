@@ -28,7 +28,7 @@ const ACTION_RANK: Record<AllItemRow["status"], number> = {
   ok: 3,
   old: 4,
 };
-const HANDLED_RANK = 1.5; // after the to-dos, before Not selling and OK, as under Done on the Monday screen
+const HANDLED_RANK = 1.5; // after the to-dos, before Not selling and OK, as under Done on Home
 const rank = (r: AllItemRow) =>
   r.handled && ACTION_RANK[r.status] <= 1
     ? HANDLED_RANK
@@ -48,6 +48,7 @@ function itemRow(r: AllItemRow): TableRow {
       // The item code first, like BlueTide and Excel: it's the one unique key (D124, D125).
       <CodeCell key="c" code={r.code} />,
       <ItemLink
+        from="all"
         key="i"
         code={r.code}
         name={r.name}

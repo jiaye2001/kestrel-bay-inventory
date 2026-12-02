@@ -10,7 +10,7 @@ import type {
   AllItemRow,
   HandledRow,
   LatePoRow,
-  MondayData,
+  HomeData,
   Place,
 } from "./types";
 import {
@@ -101,7 +101,7 @@ function stuckDate(r: ItemResult): {
   };
 }
 
-// "Runs out Dec 23" / "Not selling": the same dates as the Monday screen, not a separate
+// "Runs out Dec 23" / "Not selling": the same dates as Home, not a separate
 // weeks-of-stock average that could disagree with them (D70). Items that are fine get "—":
 // a date there was read as a run-out day (D97).
 function outlookFor(r: ItemResult): string {
@@ -136,7 +136,7 @@ function stuckNote(r: ItemResult): string | undefined {
   return undefined;
 }
 
-export function mondayData(results: ItemResult[]): MondayData {
+export function homeData(results: ItemResult[]): HomeData {
   const runsOut = results
     .filter((r) => r.status === "order")
     .map((r) => ({
@@ -275,7 +275,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         category: categoryLabel(r.item.category, r.item.code),
         vendor: r.vendorLabel,
         region: r.vendorRegion,
-        // The same status as the Monday screen; items that are fine but not normal get their own words.
+        // The same status as Home; items that are fine but not normal get their own words.
         status:
           r.status !== "ok"
             ? r.status

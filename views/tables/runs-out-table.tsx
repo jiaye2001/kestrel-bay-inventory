@@ -36,7 +36,7 @@ function doThisLine(r: RunsOutRow): string | null {
 }
 
 // One row of the Runs out soon table: an item to order or bridge, or one that only a late
-// order covers. Late ones sit in the same list, as on the Monday screen, because they're
+// order covers. Late ones sit in the same list, as on Home, because they're
 // often the most urgent (Dana: "if an item is only covered by a late PO, I want to see
 // that") (D106).
 type OrderTableRow = {
@@ -98,6 +98,7 @@ export function RunsOutTable({
             <CodeCell key="c" code={r.code} />,
             <span key="i">
               <ItemLink
+                from="order"
                 code={r.code}
                 name={r.name}
                 handled={r.handled}

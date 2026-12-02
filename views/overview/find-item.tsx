@@ -4,6 +4,7 @@ import Link from "next/link";
 import { StatusTag } from "@/views/shared/status";
 import type { AllItemRow } from "@/views/rows/types";
 import { filterItems } from "@/views/tables/filter-items";
+import { itemHref } from "@/views/shared/item-href";
 
 // Find an item from the side column: type, and matches show right under the box (D65).
 // Categories and the full table are one click away ("View all").
@@ -46,7 +47,7 @@ export function FindItem(props: {
           {shown.map((r) => (
             <li key={r.code}>
               <Link
-                href={`/item/${encodeURIComponent(r.code)}`}
+                href={itemHref(r.code, "home")}
                 className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2 hover:bg-navy-50"
               >
                 <span className="min-w-0">

@@ -1,5 +1,5 @@
 "use client";
-// The Monday overview: Runs out soon (or Late orders), Stock to clear, and the side column
+// The Home: Runs out soon (or Late orders), Stock to clear, and the side column
 // with the run-out calendar and the find box.
 import { byRunsOut, bySoonestLoss } from "@/views/shared/sort";
 import { num } from "@/views/shared/format";
@@ -20,7 +20,7 @@ import {
   runsOutTodoItem,
   stuckTodoItem,
 } from "./todo-items";
-import type { TableView } from "@/views/monday-screen";
+import type { TableView } from "@/views/home";
 
 // Which list the first card shows: Runs out soon or Late orders (D147).
 export type CardView = "runs" | "late";
@@ -38,7 +38,7 @@ export function Overview(props: {
   allFilter: string;
   setAllFilter: (v: string) => void;
   setView: (v: TableView) => void;
-  // Kept by the Monday screen, so the card still shows Late orders after a trip to a table.
+  // Kept by Home, so the card still shows Late orders after a trip to a table.
   cardView: CardView;
   setCardView: (v: CardView) => void;
 }) {
@@ -50,7 +50,7 @@ export function Overview(props: {
   const stuckTodo = [...todo(props.stuck)].sort(bySoonestLoss);
   const runsOutTodo = [...todo(props.runsOut)].sort(byRunsOut);
   const lateTodoRows = todo(props.lateOrder);
-  // Every late PO, at-risk first (rows/monday-data.ts already sorts them), for the card's second view.
+  // Every late PO, at-risk first (rows/home-data.ts already sorts them), for the card's second view.
   const lateTodo = todo(props.latePos);
   // Late orders join the run-out list, so whatever runs out first is on top (D54, D55).
   const runOutSoon: (TodoItem & { runsOut: string | null })[] = [

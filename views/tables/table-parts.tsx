@@ -1,6 +1,7 @@
 // Small pieces every Monday table uses: the intro row, a dropdown, the item link and
 // code cells, and grouping rows under titles.
 import Link from "next/link";
+import { type FromTable, itemHref } from "@/views/shared/item-href";
 
 export function TableIntro({
   text,
@@ -47,9 +48,11 @@ export function ItemLink({
   name,
   handled,
   showCode = true,
+  from,
 }: {
   code: string;
   name: string;
+  from: FromTable; // which table the row is in, for the item page's breadcrumb (D188)
   handled?: string | null;
   showCode?: boolean; // All items has its own Code column (D124)
 }) {
@@ -57,7 +60,7 @@ export function ItemLink({
     <span>
       {/* Name first, code small: the same as the to-do lists (D57). */}
       <Link
-        href={`/item/${encodeURIComponent(code)}`}
+        href={itemHref(code, from)}
         className="text-navy-800 hover:underline"
       >
         {name}

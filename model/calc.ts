@@ -105,7 +105,7 @@ export type ItemResult = {
   plan: OrderPlan | null; // what a new order can and can't fix (D39)
   // The weeks right after the planning window: what each extra week of an order adds (D118).
   afterPlan: { from: string; weeks: number[] } | null;
-  status: Status; // where it shows on the Monday screen
+  status: Status; // where it shows on Home
   stuck: StuckLots;
   stuckValue: number;
   expiresUnsold: ExpiresUnsold;

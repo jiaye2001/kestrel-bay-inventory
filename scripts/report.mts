@@ -1,4 +1,4 @@
-// Prints what the Monday screen would show, straight from calc.ts. For checking numbers.
+// Prints what Home would show, straight from calc.ts. For checking numbers.
 //   npm run report
 import { loadData } from "../model/db";
 import { calcAll } from "../model/calc";

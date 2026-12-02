@@ -37,7 +37,7 @@ export function storyFor(r: ItemResult): Story {
   const p = r.plan;
   const { gapEnds, coveredBy, worthMentioning } = gapFor(r);
   const late = biggestLatePo(r);
-  const { action } = actionFor(r); // the same words as the Monday screen (D70)
+  const { action } = actionFor(r); // the same words as Home (D70)
   const lands = r.earliestArrival ? day(r.earliestArrival) : "";
   const windowEnd = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
   // One total and one date, the same words as the form: "324 cases cover through Jan 10
@@ -233,7 +233,7 @@ export function storyFor(r: ItemResult): Story {
               tone: "orange",
             };
     return {
-      headline: `${stuckActionFor(r)}.`, // word for word the Monday screen row (D70)
+      headline: `${stuckActionFor(r)}.`, // word for word Home row (D70)
       steps: [first, second],
       // Every Stock to clear page shows its lots, expired ones included (D172).
       chart:

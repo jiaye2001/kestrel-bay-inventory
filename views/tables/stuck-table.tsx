@@ -50,7 +50,7 @@ function underSixCell(r: StuckRow): React.ReactNode {
   );
 }
 
-// "1,050 at Harbor" as the Monday screen's chip (it costs money every month); own
+// "1,050 at Harbor" as Home's chip (it costs money every month); own
 // warehouses as plain text; how long it has sat at Harbor in small gray (D123).
 function whereCell(r: StuckRow): React.ReactNode {
   return (
@@ -77,7 +77,7 @@ export function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
   // the part that costs money every month, and old items at Harbor stay in that group, last
   // (D98, D99).
   // One list also puts stock that already expired under its own heading, as on the
-  // Monday screen (D80, D101).
+  // Home (D80, D101).
   const expiredOnly = (r: StuckRow) => !r.old && r.dateLabel === "expired";
   const rank = (r: StuckRow) =>
     group === "harbor"
@@ -112,6 +112,7 @@ export function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           <CodeCell key="c" code={r.code} />,
           <span key="i">
             <ItemLink
+              from="stuck"
               code={r.code}
               name={r.name}
               handled={r.handled}

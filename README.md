@@ -4,13 +4,13 @@
 
 A Monday-morning screen for Dana, VP Purchasing at Kestrel Bay Seafood. It answers the two questions from the kickoff call: **what will run out before a new order could get here**, and **what is she stuck with**. Every number can be opened to see where it came from.
 
-![Monday overview](docs/overview.png)
+![Home](docs/overview.png)
 
 ## What I built and why
 
 The kickoff call's final playback was the spec: one screen, real lead times, open POs counted, only sellable stock and real demand, a way to see why, and a way to tell the app what it doesn't know. Dana goes back to Excel if a screen doesn't make sense in about a minute, so each screen leads with the answer and keeps the math one click away. Everything is in cases (or pounds for catch-weight items) and dates, the units Dana plans in.
 
-- **Monday overview.** Two to-do cards, each row a date, the item and one action.
+- **Home.** Two to-do cards, each row a date, the item and one action.
   - **Runs out soon:** items that run short before a new order could arrive, soonest first, e.g. *Lobster tail 5-6oz, Nov 30: Order at least 160 cases · also buy about 80 cases elsewhere for the gap*. Items covered only by an overdue PO stay in this list with a *late order* tag; a switch shows every late PO.
   - **Stock to clear:** stock inside the six-month expiry line, expired stock, and long stock at Harbor Cold Storage (each row shows how much is at Harbor).
   - A run-out calendar and an item search. Each card opens a full table.
@@ -88,7 +88,7 @@ scripts/  import.mts (loads the CSVs once), report.mts (prints the Monday number
 Inside `views/`, each page has a short shell file and one folder of parts, so a change is easy to find:
 
 ```
-views/monday-screen.tsx   Monday screen shell: which view is open, header, breadcrumb
+views/home.tsx            Home shell: which view is open, header, breadcrumb
 views/item-page.tsx       Item page shell: puts the item sections in order
 views/overview/           The two to-do cards, run-out calendar, Runs out soon / Late orders switch, find box
 views/tables/             One file per full table (runs out, late, stuck, all items) and the shared Table

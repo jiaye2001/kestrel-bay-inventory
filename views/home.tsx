@@ -1,5 +1,5 @@
 "use client";
-// Dana's Monday screen: the overview first (views/overview/), and the four full tables
+// Dana's Home: the overview first (views/overview/), and the four full tables
 // (views/tables/) one click away, each at its own address (/?view=stuck).
 import { useEffect, useState } from "react";
 import { day, longDay } from "@/views/shared/format";
@@ -25,7 +25,7 @@ export type TableView = "order" | "late" | "stuck" | "all";
 type View = "overview" | TableView;
 const VIEWS: View[] = ["overview", "order", "late", "stuck", "all"];
 
-export default function MondayScreen(props: {
+export default function HomeScreen(props: {
   today: string;
   stockDate: string;
   runsOut: RunsOutRow[];
@@ -109,14 +109,15 @@ export default function MondayScreen(props: {
             {/* A breadcrumb: where you are and the way back, on the title line (D87). */}
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
               <h2
-                aria-label={`Monday screen, ${titles[view].label}`}
+                aria-label={`Home, ${titles[view].label}`}
                 className="flex flex-wrap items-baseline gap-x-2 text-xl"
               >
                 <button
                   onClick={() => setView("overview")}
                   className="py-2 text-navy-600 underline-offset-4 hover:underline sm:py-0"
                 >
-                  Monday screen
+                  {/* "Home", not "Home", which read as a day-only page (D187). */}
+                  Home
                 </button>
                 <span aria-hidden="true" className="text-neutral-400">
                   ›

@@ -1,10 +1,10 @@
-// Status words and colors shared by the Monday screen and the item page, so an item never
+// Status words and colors shared by Home and the item page, so an item never
 // says "OK" on one page and "Not selling" on the other (D116).
 import type { AllItemRow } from "@/views/rows/types";
 
 export type Status = AllItemRow["status"];
 
-// Status words and colors, the same as the Monday screen (red, yellow, orange); OK stays quiet.
+// Status words and colors, the same as Home (red, yellow, orange); OK stays quiet.
 export const STATUS_TAG: Record<Status, { label: string; style: string }> = {
   order: {
     label: "Runs out soon",

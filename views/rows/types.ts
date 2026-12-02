@@ -1,4 +1,4 @@
-// The row shapes each Monday list gets from views/rows/monday-data.ts. Types only, so
+// The row shapes each Monday list gets from views/rows/home-data.ts. Types only, so
 // browser code can import them without pulling in calculation code.
 
 export type RunsOutRow = {
@@ -85,7 +85,7 @@ export type AllItemRow = {
   onHand: number;
   expired: number; // expired cases still on the books, shown next to on hand
   unit: string;
-  outlook: string; // "Runs out Dec 23" / "OK through Feb 21" / "~577 won't sell in time": as on the Monday screen (D70, D88)
+  outlook: string; // "Runs out Dec 23" / "OK through Feb 21" / "~577 won't sell in time": as on Home (D70, D88)
   // What's coming, so Dana doesn't order twice (D85): the counted qty and when the next lands,
   // and what's late (not counted). Drawn as a number with a small line under it (D128).
   onOrder: { qty: number; next: string | null; late: number } | null;
@@ -110,7 +110,7 @@ export type LatePoRow = {
   handled: string | null;
 };
 
-export type MondayData = {
+export type HomeData = {
   runsOut: RunsOutRow[];
   lateOrder: LateRow[];
   latePos: LatePoRow[];
@@ -124,5 +124,5 @@ export type MondayData = {
 export type Place = {
   qty: number;
   place: string; // "Harbor", "New Bedford"
-  harbor: boolean; // paid storage: drawn as the same chip as the Monday screen (D123)
+  harbor: boolean; // paid storage: drawn as the same chip as Home (D123)
 };

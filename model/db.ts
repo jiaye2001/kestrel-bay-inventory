@@ -155,7 +155,7 @@ export async function vendorContact(
   return { phone: rows[0].phone, email: rows[0].email };
 }
 
-// All vendors' phone and email, for the Vendors panel on the Monday screen (D61).
+// All vendors' phone and email, for the Vendors panel on Home (D61).
 export async function vendorContacts(): Promise<
   Record<string, { phone: string | null; email: string | null }>
 > {

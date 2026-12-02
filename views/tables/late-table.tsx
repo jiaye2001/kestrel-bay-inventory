@@ -24,6 +24,7 @@ export function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
               cells: [
                 <CodeCell key="c" code={r.code} />,
                 <ItemLink
+                  from="late"
                   key="i"
                   code={r.code}
                   name={r.name}
@@ -36,7 +37,7 @@ export function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
                 day(r.poDue),
                 day(r.estimate),
                 // This table mixes at-risk and safe orders, so the at-risk one gets the
-                // Monday screen's red (D80, D114).
+                // Home's red (D80, D114).
                 r.itemRunsOut ? (
                   <b key="r" className="font-semibold text-red-800">
                     Runs out {day(r.itemRunsOut)}

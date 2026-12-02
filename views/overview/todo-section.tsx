@@ -1,5 +1,5 @@
 "use client";
-// The Monday overview as a to-do list (D55): a date tile on the left (when it runs out, or
+// The Home as a to-do list (D55): a date tile on the left (when it runs out, or
 // when stock starts to expire unsold), the item, and one thing to do. The why is one click
 // away, on the item page.
 // Words that would repeat on every row ("runs out", "Discount or dump") sit once in the
@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { SlideOpen } from "@/views/shared/slide-open";
 import { LateOrderTag } from "@/views/shared/status";
+import { itemHref } from "@/views/shared/item-href";
 
 export type TodoItem = {
   code: string;
@@ -39,7 +40,7 @@ function TodoRow({ t }: { t: TodoItem }) {
   return (
     <li>
       <Link
-        href={`/item/${encodeURIComponent(t.code)}`}
+        href={itemHref(t.code, "home")}
         className={`${GRID} items-center px-5 ${t.compact ? "py-1.5" : "py-2.5"} transition-colors hover:bg-navy-50`}
       >
         {/* Like a calendar page: an optional small label, the date, then year (D64). */}

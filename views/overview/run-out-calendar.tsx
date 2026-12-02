@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { day } from "@/views/shared/format";
 import { SlideOpen } from "@/views/shared/slide-open";
+import { itemHref } from "@/views/shared/item-href";
 
 // Run-out dates on a month calendar (D129, D133): one month at a time with ‹ › like any
 // calendar app, opening on this month. Run-out days are tinted (yellow when only a late PO
@@ -152,7 +153,7 @@ export function RunOutCalendar({
               {shown.map((m) => (
                 <li key={m.code}>
                   <Link
-                    href={`/item/${encodeURIComponent(m.code)}`}
+                    href={itemHref(m.code, "home")}
                     className="flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-navy-50"
                   >
                     <span className="min-w-0">
