@@ -917,11 +917,17 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
                   name={r.name}
                   handled={r.handled}
                 />,
-                `${r.po} · ${num(r.qty)} ${r.unit}`,
+                <span key="p" className="whitespace-nowrap">
+                  {r.po} · {num(r.qty)} {r.unit}
+                </span>,
                 day(r.estimate),
                 day(r.poDue),
+                // This table mixes at-risk and safe orders, so the at-risk one gets the
+                // Monday screen's red (D80, D114).
                 r.itemRunsOut ? (
-                  <b key="r">Runs out {day(r.itemRunsOut)}</b>
+                  <b key="r" className="font-semibold text-red-800">
+                    Runs out {day(r.itemRunsOut)}
+                  </b>
                 ) : (
                   <span key="r" className="text-neutral-600">
                     Not at risk
@@ -933,11 +939,12 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
           },
         ]}
         head={[
-          { label: "Item" },
-          { label: "Late order" },
-          { label: "We estimated", info: INFO.ourEstimate },
-          { label: "BlueTide said", info: INFO.wasDue },
-          { label: "Without it" },
+          // Dates need little room; the PO line stays on one line (D114).
+          { label: "Item", width: "w-[28%]" },
+          { label: "Late order", width: "w-[20%]" },
+          { label: "We estimated", info: INFO.ourEstimate, width: "w-[12%]" },
+          { label: "BlueTide said", info: INFO.wasDue, width: "w-[12%]" },
+          { label: "Without it", width: "w-[13%]" },
           { label: "Vendor" },
         ]}
       />
