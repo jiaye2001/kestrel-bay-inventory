@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import InfoTip from "./info-tip";
 import { SIX_MONTH_LINE_MONTHS, TODAY, VENDORS } from "@/model/config";
-import { day, dayYear, longDay, num } from "./format";
+import { addDays, day, dayYear, longDay, num } from "./format";
 import type {
   AllItemRow,
   HandledRow,
@@ -32,18 +32,26 @@ const STUCK_ON_CARD = 10; // all of them today (7); a long list says "Showing 10
 // sentence; everything else is said on the screen itself (D102). Numbers come from
 // model/config.ts, so changing a rule there also changes what the screen says.
 const regions = Object.values(VENDORS);
-const extraWeeks = [...new Set(regions.map((v) => v.extraWeeks))].sort(
-  (a, b) => a - b,
-);
+// "2 weeks for Vietnam and Chile, 1 for Canada, Alaska and Maine" (D103).
+const list = (xs: string[]) =>
+  xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0];
+const extraByVendor = [...new Set(regions.map((v) => v.extraWeeks))]
+  .sort((a, b) => b - a)
+  .map(
+    (w, i) =>
+      `${w}${i === 0 ? (w === 1 ? " week" : " weeks") : ""} for ${list(regions.filter((v) => v.extraWeeks === w).map((v) => v.region))}`,
+  )
+  .join(", ");
 const ON_ORDER_TIP = "Next delivery we count on. Late orders aren't counted.";
 const ON_HAND_TIP = "Stock we can sell. Expired stock isn't counted.";
 
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
 const makeInfo = (sixMonthLine: string) => ({
   arrives: `Uses real lead times: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
-  orderAtLeast: `Covers the weeks until it lands, plus ${extraWeeks.join("–")} extra weeks in case it's late.`,
+  orderAtLeast: `Covers the weeks until it lands, plus extra in case it's late: ${extraByVendor}.`,
   wasDue: WAS_DUE_TIP,
   ourEstimate: "Order date plus the vendor's real lead time.",
+  runsOut: "Counts only stock we can sell, plus orders on the way.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn: "The day the first unsold batch expires.",
 });
@@ -235,7 +243,12 @@ export default function MondayScreen(props: {
               </h2>
             </div>
             {view === "order" && (
-              <RunsOutTable rows={props.runsOut} INFO={INFO} />
+              <RunsOutTable
+                rows={props.runsOut}
+                INFO={INFO}
+                late={props.lateOrder}
+                onSeeLate={() => setView("late")}
+              />
             )}
             {view === "late" && (
               <LateTable rows={props.lateOrder} INFO={INFO} />
@@ -350,6 +363,8 @@ function lateTodoItem(r: LateRow): TodoItem {
     tone: "red", // everything on this list needs action today (D55)
     action: r.action,
     sub: r.actionSub,
+    // The vendor's first question is "which PO?", so it's on the row, not behind a hover (D104).
+    detail: `${r.po} · ${num(r.poQty)} ${r.unit}`,
     late: true,
   };
 }
@@ -473,34 +488,109 @@ function groupRows<T>(
   return [...groups.entries()];
 }
 
-function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
+// The second line under "Do this", so each row says why it's here (D103):
+// "plus buy ~80 elsewhere for Nov 30 – Dec 6", "Lands Nov 30, in time", or for a bridge
+// "to last until Jan 25, when the 600 on order land".
+// "a day" / "3 days" between two ISO dates.
+function daysAfter(from: string | null, to: string): string {
+  const n = from
+    ? Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+    : 0;
+  return n === 1 ? "a day" : `${n} days`;
+}
+
+function doThisLine(r: RunsOutRow): string | null {
+  const gap = `${day(r.runsOut)} – ${day(addDays(r.gapEnds, -1))}`;
+  if (r.orderAtLeast > 0)
+    return r.showGap
+      ? `plus buy ~${num(r.missedBefore)} elsewhere for ${gap}`
+      : // "in time" only when it truly is: LOB-MEAT lands the day after it runs out, a gap
+        // too small to list (under a day of sales), so it just says when it lands.
+        // Say a small gap honestly, even when it's too small to buy for (D106).
+        r.runsOut && r.earliestArrival <= r.runsOut
+        ? `Lands ${day(r.earliestArrival)}, in time`
+        : `Lands ${day(r.earliestArrival)}, ${daysAfter(r.runsOut, r.earliestArrival)} after it runs out`;
+  if (r.coveredBy)
+    return `to last until ${day(r.coveredBy.lands)}, when the ${num(r.coveredBy.qty)} on order land. No new order needed.`;
+  return null;
+}
+
+// One row of the Runs out soon table: an item to order or bridge, or one that only a late
+// order covers. Late ones sit in the same list, as on the Monday screen, because they're
+// often the most urgent (Dana: "if an item is only covered by a late PO, I want to see
+// that") (D106).
+type OrderTableRow = {
+  code: string;
+  name: string;
+  handled: string | null;
+  vendor: string;
+  runsOut: string | null;
+  late: boolean;
+  arrives: string;
+  action: string;
+  line: string | null;
+};
+
+function RunsOutTable({
+  rows,
+  late,
+  INFO,
+  onSeeLate,
+}: {
+  INFO: Info;
+  rows: RunsOutRow[];
+  late: LateRow[];
+  onSeeLate: () => void;
+}) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
-  const sorted = [...rows].sort((a, b) =>
-    (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"),
-  );
-  const toGroups = (list: RunsOutRow[]): TableGroup[] =>
+  const all: OrderTableRow[] = [
+    ...rows.map((r) => ({
+      code: r.code,
+      name: r.name,
+      handled: r.handled,
+      vendor: r.vendor,
+      runsOut: r.runsOut,
+      late: false,
+      // No new order suggested: a date here only clashed with the PO on the way (D103).
+      arrives: r.orderAtLeast > 0 ? day(r.earliestArrival) : "None in time",
+      action: r.orderAtLeast > 0 ? `${r.action} today` : r.action,
+      line: doThisLine(r),
+    })),
+    ...late.map((r) => ({
+      code: r.code,
+      name: r.name,
+      handled: r.handled,
+      vendor: r.vendor,
+      runsOut: r.runsOut,
+      late: true,
+      arrives: "—",
+      action: r.action,
+      line: `${r.po} · ${num(r.poQty)} ${r.unit}`,
+    })),
+  ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
+  const toGroups = (list: OrderTableRow[]): TableGroup[] =>
     groupRows(list, (r) => (group === "vendor" ? r.vendor : null)).map(
       ([title, rs]) => ({
         title,
         rows: rs.map((r) => ({
           key: r.code,
           cells: [
-            <ItemLink
-              key="i"
-              code={r.code}
-              name={r.name}
-              handled={r.handled}
-            />,
+            <span key="i">
+              <ItemLink code={r.code} name={r.name} handled={r.handled} />
+              {r.late && (
+                <span className="ml-2 whitespace-nowrap rounded bg-yellow-50 px-1.5 py-0.5 text-xs text-yellow-900 ring-1 ring-yellow-300">
+                  late order
+                </span>
+              )}
+            </span>,
             <span key="r">
               <b>{day(r.runsOut)}</b>
             </span>,
-            day(r.earliestArrival),
+            r.arrives,
             <span key="s">
               <b>{r.action}</b>
-              {(r.actionSub || r.detail) && (
-                <span className="block text-sm text-neutral-600">
-                  {[r.actionSub, r.detail].filter(Boolean).join(" · ")}
-                </span>
+              {r.line && (
+                <span className="block text-sm text-neutral-600">{r.line}</span>
               )}
             </span>,
             r.vendor,
@@ -511,7 +601,7 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
 
   return (
     <>
-      <TableIntro text="Will run short before a new order can get here. Runs out first at the top.">
+      <TableIntro>
         <SelectBox
           label="Show"
           value={group}
@@ -523,17 +613,34 @@ function RunsOutTable({ rows, INFO }: { INFO: Info; rows: RunsOutRow[] }) {
         />
       </TableIntro>
       <SplitTable
-        rows={sorted}
+        rows={all}
         toGroups={toGroups}
         empty="Nothing needs action right now."
         head={[
-          { label: "Item" },
-          { label: "Runs out" },
-          { label: "Arrives if ordered today", info: INFO.arrives },
-          { label: "Do this", info: INFO.orderAtLeast },
+          // A date needs little room; the sentence under Do this needs the most (D105).
+          { label: "Item", width: "w-[26%]" },
+          { label: "Runs out", info: INFO.runsOut, width: "w-[10%]" },
+          {
+            label: "Arrives if ordered today",
+            info: INFO.arrives,
+            width: "w-[15%]",
+          },
+          {
+            label: "Do this",
+            info: INFO.orderAtLeast,
+            width: "w-[31%]",
+            wideOnPhone: true,
+          },
           { label: "Vendor" },
         ]}
       />
+      {late.length > 0 && (
+        <p className="mt-4 text-base">
+          <button onClick={onSeeLate} className="text-navy-600 hover:underline">
+            Late order details →
+          </button>
+        </p>
+      )}
     </>
   );
 }
@@ -786,7 +893,7 @@ function AllItemsTable(props: FinderProps) {
 function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
   return (
     <>
-      <TableIntro text="Only OK if an overdue order arrives. Arrival date unknown." />
+      <TableIntro />
       <SplitTable
         rows={rows}
         empty="Nothing depends on a late order."
@@ -995,6 +1102,7 @@ type Head = {
   info?: string;
   underNameOnPhone?: boolean; // phone card: a small gray line under the name, no label (D86)
   wideOnPhone?: boolean; // phone card: the full card width, for longer sentences (D97)
+  width?: string; // laptop column width as a Tailwind class, e.g. "w-[10%]"; others share the rest (D105)
 };
 
 // A cell with nothing to say: blank on laptop, left out of phone cards (D86).
@@ -1010,9 +1118,9 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
     <>
       <table className="hidden w-full table-fixed text-base sm:table">
         <colgroup>
-          <col className="w-[30%]" />
+          <col className={head[0].width ?? "w-[30%]"} />
           {head.slice(1).map((h) => (
-            <col key={h.label} />
+            <col key={h.label} className={h.width} />
           ))}
         </colgroup>
         <thead>

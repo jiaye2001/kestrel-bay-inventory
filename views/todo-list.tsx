@@ -19,6 +19,7 @@ export type TodoItem = {
   sub?: string; // a second, smaller part
   late?: boolean;
   harbor?: string; // "1,050 at Harbor": Dana's second question names long stock at Harbor (D69)
+  detail?: string; // a small gray line under the action, e.g. the PO to ask the vendor about (D104)
   groupStart?: string; // a small heading drawn above this row, e.g. "Already expired" (D80)
 };
 
@@ -73,6 +74,9 @@ function TodoRow({ t }: { t: TodoItem }) {
               <span className="font-normal text-neutral-600"> · {t.sub}</span>
             )}
           </span>
+          {t.detail && (
+            <span className="block text-sm text-neutral-500">{t.detail}</span>
+          )}
         </span>
       </Link>
     </li>
