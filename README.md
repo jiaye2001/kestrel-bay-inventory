@@ -116,9 +116,11 @@ Needs Node 22 and a Postgres database (a free Neon project works).
 ```bash
 npm install
 cp .env.example .env.local     # paste the connection string into DATABASE_URL
-npm run import                 # creates the tables and loads kestrel-bay/data/*.csv
+npm run import                 # creates the tables, loads kestrel-bay/data/*.csv, saves a local copy
 npm run dev                    # http://localhost:3000
 npm test                       # 29 calculation tests
 ```
+
+In development the app reads the imported tables from that local copy (`.local/`, not committed), so testing doesn't use the database's network allowance; the live site always reads Postgres, and what Dana enters is always read from Postgres. `npm run local-copy` refreshes it.
 
 Every rule number (today's date, lead times, extra weeks, the 8-week window, the six-month line, the Harbor threshold, days a handled item stays in Done) is in `model/config.ts`. `npm run report` prints the Monday numbers. Nammu's source materials are in `kestrel-bay/` unchanged.
