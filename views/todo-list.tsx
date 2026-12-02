@@ -11,6 +11,7 @@ import { SlideOpen } from "./slide-open";
 export type TodoItem = {
   code: string;
   name: string;
+  tileTop?: string; // small line above, e.g. "was due" on a late order (D152)
   tile: string; // "Nov 26"
   tileBottom?: string; // small line below, e.g. "2026"
   tone: "red" | "orange" | "gray";
@@ -40,10 +41,11 @@ function TodoRow({ t }: { t: TodoItem }) {
         href={`/item/${encodeURIComponent(t.code)}`}
         className={`${GRID} items-center px-5 ${t.compact ? "py-1.5" : "py-2.5"} transition-colors hover:bg-navy-50`}
       >
-        {/* Like a calendar page: date, then year (D64). */}
+        {/* Like a calendar page: an optional small label, the date, then year (D64). */}
         <span
           className={`flex ${t.compact ? "min-h-0 py-0.5" : "min-h-[2.75rem] py-1"} flex-col justify-center rounded-lg text-center leading-tight ${TILE[t.tone]}`}
         >
+          {t.tileTop && <span className="block text-xs">{t.tileTop}</span>}
           <span className="block text-base font-semibold tabular-nums">
             {t.tile}
           </span>
@@ -97,10 +99,14 @@ export function TodoSection(props: {
   heading?: React.ReactNode;
   // Changes when the list switches views, so the new rows fade in (D147).
   viewKey?: string;
+  // The other view's rows: drawn invisibly in the same spot, so the card keeps the
+  // taller view's height and nothing below it jumps when the view switches (D159).
+  reserve?: TodoItem[];
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+    // h-full: cards side by side end on the same line (D159).
+    <section className="flex h-full flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-neutral-100 px-5 py-3">
         {props.heading ?? (
           <h2 className="flex items-center gap-2 text-lg font-semibold text-navy-900">
@@ -116,51 +122,66 @@ export function TodoSection(props: {
           </h2>
         )}
       </div>
-      {props.items.length === 0 && !props.folded ? (
-        <p className="px-5 py-4 text-base text-neutral-700">{props.empty}</p>
-      ) : (
-        <ul
-          key={props.viewKey}
-          className={`divide-y divide-neutral-100 ${props.viewKey ? "fade-in" : ""}`}
-        >
-          {props.items.map((t) => [
-            t.groupStart && (
-              <li
-                key={`${t.code}-group`}
-                className="bg-neutral-50 px-5 py-1.5 text-sm font-medium uppercase tracking-wide text-neutral-600"
-              >
-                {t.groupStart}
+      <div className="grid">
+        {props.reserve && (
+          <ul
+            aria-hidden="true"
+            inert
+            className="invisible divide-y divide-neutral-100 [grid-area:1/1]"
+          >
+            {props.reserve.map((t) => (
+              <TodoRow key={t.code} t={t} />
+            ))}
+          </ul>
+        )}
+        {props.items.length === 0 && !props.folded ? (
+          <p className="px-5 py-4 text-base text-neutral-700 [grid-area:1/1]">
+            {props.empty}
+          </p>
+        ) : (
+          <ul
+            key={props.viewKey}
+            className={`divide-y divide-neutral-100 [grid-area:1/1] ${props.viewKey ? "fade-in" : ""}`}
+          >
+            {props.items.map((t) => [
+              t.groupStart && (
+                <li
+                  key={`${t.code}-group`}
+                  className="bg-neutral-50 px-5 py-1.5 text-sm font-medium uppercase tracking-wide text-neutral-600"
+                >
+                  {t.groupStart}
+                </li>
+              ),
+              <TodoRow key={t.code} t={t} />,
+            ])}
+            {props.folded && (
+              <li>
+                <button
+                  onClick={() => setOpen(!open)}
+                  aria-expanded={open}
+                  className="flex w-full items-center justify-between bg-neutral-50 px-5 py-2.5 text-left text-base text-neutral-700 transition-colors hover:bg-navy-50"
+                >
+                  <span>{props.folded.label}</span>
+                  <span aria-hidden="true" className="text-navy-600">
+                    {open ? "Hide ▴" : "Show ▾"}
+                  </span>
+                </button>
               </li>
-            ),
-            <TodoRow key={t.code} t={t} />,
-          ])}
-          {props.folded && (
-            <li>
-              <button
-                onClick={() => setOpen(!open)}
-                aria-expanded={open}
-                className="flex w-full items-center justify-between bg-neutral-50 px-5 py-2.5 text-left text-base text-neutral-700 transition-colors hover:bg-navy-50"
-              >
-                <span>{props.folded.label}</span>
-                <span aria-hidden="true" className="text-navy-600">
-                  {open ? "Hide ▴" : "Show ▾"}
-                </span>
-              </button>
-            </li>
-          )}
-          {props.folded && (
-            <li>
-              <SlideOpen open={open}>
-                <ul className="divide-y divide-neutral-100">
-                  {props.folded.items.map((t) => (
-                    <TodoRow key={t.code} t={t} />
-                  ))}
-                </ul>
-              </SlideOpen>
-            </li>
-          )}
-        </ul>
-      )}
+            )}
+            {props.folded && (
+              <li>
+                <SlideOpen open={open}>
+                  <ul className="divide-y divide-neutral-100">
+                    {props.folded.items.map((t) => (
+                      <TodoRow key={t.code} t={t} />
+                    ))}
+                  </ul>
+                </SlideOpen>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
       {props.footer && (
         <div className="mt-auto border-t border-neutral-100 px-5 py-3">
           {props.footer}

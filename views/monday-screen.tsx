@@ -53,7 +53,7 @@ const makeInfo = (sixMonthLine: string) => ({
     "Counts only sellable stock, plus orders on the way. Late orders aren't counted.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn:
-    "From the first to the last lot that won't sell in time. The item page shows each lot.",
+    "Expiry dates of the lots that won't sell in time, first to last. The item page lists each lot with its cases.",
   underSix: `Expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}, so it can't be sold at full price. "Soon": more cross that line before they sell. The item page shows each lot's date.`,
 });
 type Info = ReturnType<typeof makeInfo>;
@@ -169,7 +169,7 @@ export default function MondayScreen(props: {
                 the two cards keep their width, so it stays one screen (D129, D132, after trying
                 four columns in D131). Phone and smaller screens keep DOM order: the two lists
                 Dana acts on first, then the tools. */}
-            <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[19rem_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-[19rem_minmax(0,1fr)_minmax(0,1fr)]">
               <div className="xl:col-start-2 xl:row-start-1">
                 {/* A switch on the card: Runs out soon is the default and never loses a risk
                     (the late-PO item stays first, with its tag); Late orders lists every late
@@ -202,6 +202,9 @@ export default function MondayScreen(props: {
                   }
                   items={
                     cardView === "runs" ? runOutSoon : lateTodo.map(latePoItem)
+                  }
+                  reserve={
+                    cardView === "runs" ? lateTodo.map(latePoItem) : runOutSoon
                   }
                   footer={
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -436,8 +439,11 @@ function latePoItem(r: LatePoRow): TodoItem {
   return {
     code: r.code,
     name: r.name,
+    // The tile is the date BlueTide gave, not a run-out day, so it stays gray: on this card
+    // red only means "runs out", in the line below (D152).
+    tileTop: "was due",
     ...dateTile(r.poDue),
-    tone: r.itemRunsOut ? "red" : "gray",
+    tone: "gray",
     action: `${r.po} · ${num(r.qty)} ${r.unit}`,
     detail: r.itemRunsOut
       ? `Runs out ${day(r.itemRunsOut)} without it`
@@ -741,7 +747,7 @@ function RunsOutTable({
           // Wider Arrives column for the bigger text (D119), so its header doesn't touch Do this.
           { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
           { label: "Item", width: "w-[18%]" },
-          { label: "Runs out", info: INFO.runsOut, width: "w-[9%]" },
+          { label: "Runs out", info: INFO.runsOut, width: "w-[10.5%]" },
           {
             // "ETA", like App ETA in Late orders: both are order date + real lead time (D140).
             label: "ETA if ordered today",
@@ -751,7 +757,7 @@ function RunsOutTable({
           {
             label: "Action",
             info: INFO.orderAtLeast,
-            width: "w-[28%]",
+            width: "w-[26.5%]",
             wideOnPhone: true,
           },
           { label: "Vendor" },
@@ -1003,11 +1009,11 @@ function ItemFinder(props: FinderProps) {
           <Table
             head={[
               { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
-              { label: "Item", width: "w-[24%]" },
+              { label: "Item", width: "w-[22%]" },
               // Forecast gets the room so its sentence fits one line and rows stay even (D119, D128).
               { label: "Status", width: "w-[11%]" },
               { label: "On hand", info: ON_HAND_TIP, width: "w-[10%]" },
-              { label: "On order", info: ON_ORDER_TIP, width: "w-[8%]" },
+              { label: "On order", info: ON_ORDER_TIP, width: "w-[10%]" },
               { label: "Forecast", wideOnPhone: true, width: "w-[27%]" },
               { label: "From", underNameOnPhone: true },
             ]}
@@ -1114,7 +1120,7 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
 
 // "1,350 under 6 months · sell ~773 at a discount now": the line is already crossed, so the
 // discount starts today, whatever the Waste starts date says (D100, D101).
-// The second line under What's wrong: why it will expire, or what to do about it (D122).
+// The second line under Issue: why it will expire, or what to do about it (D122).
 function stuckSecondLine(r: StuckRow): string | null {
   if (r.reason) return r.reason;
   const sell = r.underSix + r.soonUnderSix - r.expiresUnsold.qty;
@@ -1253,28 +1259,20 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
           </span>,
           underSixCell(r),
           <span key="d">
-            {/* Some of it already expired: the waste has started; the date is the next loss (D109). */}
-            {r.expired > 0 && r.dateLabel === "loss from" ? (
-              <>
-                <span className="inline-block rounded bg-orange-50 px-1.5 py-0.5 text-sm text-orange-900 ring-1 ring-orange-300">
-                  Some already expired
-                </span>
-              </>
-            ) : (
-              <span>
-                {r.dateLabel === "expired" ? "Expired " : ""}
-                {r.dateLabel === "loss from"
-                  ? dayRange(r.dateOn, r.dateTo)
-                      .split(" – ")
-                      .map((d, i) => (
-                        <span key={i} className="whitespace-nowrap">
-                          {i > 0 && " – "}
-                          {d}
-                        </span>
-                      ))
-                  : dayYear(r.dateOn)}
-              </span>
-            )}
+            {/* The next loss, even when some already expired: that part is under Issue (D165). */}
+            <span>
+              {r.dateLabel === "expired" ? "Expired " : ""}
+              {r.dateLabel === "loss from"
+                ? dayRange(r.dateOn, r.dateTo)
+                    .split(" – ")
+                    .map((d, i) => (
+                      <span key={i} className="whitespace-nowrap">
+                        {i > 0 && " – "}
+                        {d}
+                      </span>
+                    ))
+                : dayYear(r.dateOn)}
+            </span>
           </span>,
           whereCell(r),
         ],
@@ -1308,10 +1306,10 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
         toGroups={toGroups}
         empty="Nothing to clear right now."
         head={[
-          // What's wrong gets the room Waste starts doesn't need (D119).
+          // Issue gets the room Waste starts doesn't need (D119).
           { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
           { label: "Item", width: "w-[15%]" },
-          { label: "What's wrong", info: INFO.whatsWrong, width: "w-[21%]" },
+          { label: "Issue", info: INFO.whatsWrong, width: "w-[21%]" },
           {
             label: "Under 6 months left",
             info: INFO.underSix,
@@ -1409,10 +1407,13 @@ function Table({ head, groups }: { head: Head[]; groups: TableGroup[] }) {
               <th
                 key={h.label}
                 scope="col"
-                className="whitespace-nowrap px-2 py-2 font-semibold first:pl-3"
+                className="px-2 py-2 align-bottom font-semibold first:pl-3"
               >
-                <span className="inline-flex items-center gap-1">
-                  {h.label}
+                {/* A narrow laptop wraps the header onto two lines instead of letting it
+                    run into the next column; the ⓘ stays with the last word (D158). */}
+                {h.label.split(" ").slice(0, -1).join(" ")}{" "}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  {h.label.split(" ").slice(-1)[0]}
                   {h.info && (
                     <InfoTip text={h.info} alignRight={i >= head.length - 2} />
                   )}
