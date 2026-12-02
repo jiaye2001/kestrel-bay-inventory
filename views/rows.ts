@@ -18,6 +18,7 @@ export type RunsOutRow = {
   action: string; // the one sentence every screen shows for this item (D70)
   actionSub?: string;
   detail?: string;
+  planUntil: string; // the last day the plan looks at: "No new order needed through Feb 21" (D109)
   gapEnds: string; // the day the gap closes: a new order or a PO already on the way lands (D103)
   showGap: boolean;
   coveredBy: { qty: number; lands: string } | null; // a PO on the way that closes the gap
@@ -36,6 +37,7 @@ export type LateRow = {
   poDue: string | null; // BlueTide's date
   estimate: string; // order date + real lead time: what decides it's late
   missedBefore: number; // short if the late PO never comes (D108)
+  earliestArrival: string; // a new order placed today lands (D109)
   orderAtLeast: number; // and what a new order would need to be then
   action: string; // the one sentence every screen shows (D70)
   actionSub?: string;
@@ -215,7 +217,7 @@ export function stuckActionFor(r: ItemResult): string {
     // Stock that already expired is part of the same problem, so it goes in the same sentence.
     const plus = expired > 0 ? `, and ${num(expired)} already expired` : "";
     return r.demand.stopped && r.demand.lastSale
-      ? `No sales since ${month(r.demand.lastSale)}: ${what} will expire${plus}`
+      ? `No sales since ${month(r.demand.lastSale)}, so ${what} will expire${plus}`
       : `${what} won't sell in time${plus}`;
   }
   if (expired > 0) return `${num(expired)} ${r.unit} already expired`;
@@ -347,6 +349,7 @@ export function mondayData(results: ItemResult[]): MondayData {
       orderAtLeast: r.plan?.orderAtLeast ?? 0,
       unit: r.unit,
       ...actionFor(r),
+      planUntil: addDays(TODAY, 7 * r.lostWeeks.length - 1),
       ...(({ gapEnds, worthMentioning, coveredBy }) => ({
         gapEnds,
         showGap: worthMentioning,
@@ -374,6 +377,7 @@ export function mondayData(results: ItemResult[]): MondayData {
         poDue: late.blueTideDue,
         estimate: late.estimate,
         missedBefore: r.plan?.missedBefore ?? 0,
+        earliestArrival: r.earliestArrival!,
         orderAtLeast: r.plan?.orderAtLeast ?? 0,
         ...actionFor(r),
         handled: handledTag(r),

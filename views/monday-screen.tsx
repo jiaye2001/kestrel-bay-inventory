@@ -53,7 +53,8 @@ const makeInfo = (sixMonthLine: string) => ({
   wasDue: WAS_DUE_TIP,
   ourEstimate:
     "Order date plus the vendor's real lead time. When it will really land is unknown.",
-  runsOut: "Counts only stock we can sell, plus orders on the way.",
+  runsOut:
+    "Counts only stock we can sell, plus orders on the way. Late orders aren't counted.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn: "The day the first unsold batch expires.",
 });
@@ -513,7 +514,7 @@ function doThisLine(r: RunsOutRow): string | null {
         ? `Lands ${day(r.earliestArrival)}, in time`
         : `Lands ${day(r.earliestArrival)}, ${daysAfter(r.runsOut, r.earliestArrival)} after it runs out`;
   if (r.coveredBy)
-    return `to last until ${day(r.coveredBy.lands)}, when the ${num(r.coveredBy.qty)} on order land. No new order needed.`;
+    return `to last until ${day(r.coveredBy.lands)}, when the ${num(r.coveredBy.qty)} on order land. No new order needed through ${day(r.planUntil)}.`;
   return null;
 }
 
@@ -567,7 +568,8 @@ function RunsOutTable({
       vendor: r.vendor,
       runsOut: r.runsOut,
       late: true,
-      arrives: "—",
+      // What a new order would do if the late one never comes (D109).
+      arrives: day(r.earliestArrival),
       action: r.action,
       line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} elsewhere` : ""}`,
     })),
@@ -933,7 +935,7 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
         head={[
           { label: "Item" },
           { label: "Late order" },
-          { label: "Was due (our estimate)", info: INFO.ourEstimate },
+          { label: "We estimated", info: INFO.ourEstimate },
           { label: "BlueTide said", info: INFO.wasDue },
           { label: "Without it" },
           { label: "Vendor" },
@@ -1023,10 +1025,20 @@ function StuckTable({ rows, INFO }: { INFO: Info; rows: StuckRow[] }) {
             )}
           </span>,
           <span key="d">
-            <span className="whitespace-nowrap">
-              {r.dateLabel === "expired" ? "Expired " : ""}
-              {dayYear(r.dateOn)}
-            </span>
+            {/* Some of it already expired: the waste has started; the date is the next loss (D109). */}
+            {r.expired > 0 && r.dateLabel === "loss from" ? (
+              <>
+                <b className="font-semibold">Already started</b>
+                <span className="block whitespace-nowrap text-sm text-neutral-600">
+                  more from {dayYear(r.dateOn)}
+                </span>
+              </>
+            ) : (
+              <span className="whitespace-nowrap">
+                {r.dateLabel === "expired" ? "Expired " : ""}
+                {dayYear(r.dateOn)}
+              </span>
+            )}
             {r.dataNote && (
               <span className="mt-0.5 block text-sm text-neutral-500">
                 {r.dataNote}
