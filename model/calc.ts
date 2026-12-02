@@ -216,7 +216,7 @@ export function stockFor(item: Item, lots: Lot[], today: string): Stock {
     };
     if (lot.receivedDate && lot.expiryDate && lot.receivedDate > lot.expiryDate)
       stock.flags.push(
-        `Lot ${lot.lotNo ?? "(no number)"} came in ${usDate(lot.receivedDate)} but expired ${usDate(lot.expiryDate)}. That's what BlueTide shows.`,
+        `Lot ${lot.lotNo ?? "(no number)"} received ${usDate(lot.receivedDate)}, after its expiry date ${usDate(lot.expiryDate)} (per BlueTide).`,
       );
     if (lot.expiryDate && lot.expiryDate < today) stock.expired.push(entry);
     else stock.sellable.push(entry);
@@ -962,7 +962,7 @@ export function gapFor(r: ItemResult): {
     .sort((a, b) => a.estimate.localeCompare(b.estimate))[0];
   const coveredBy = next
     ? {
-        ref: next.source === "phone" ? "your phone order" : next.ref,
+        ref: next.source === "phone" ? "the phone order" : next.ref,
         qty: Math.round(next.qty),
         lands: next.estimate,
       }

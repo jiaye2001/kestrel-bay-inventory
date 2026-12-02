@@ -26,23 +26,23 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
       {phone.map((p) => (
         <p key={p.handledId}>
           <b>Phone order:</b> {num(p.qty)} {r.unit}, ordered {day(p.ordered)}.
-          Counted as on the way, arriving around <b>{day(p.estimate)}</b>.
+          Counted as on order; expected arrival <b>{day(p.estimate)}</b>.
           {button("Delete this phone order", () => removeHandled(p.handledId!))}
         </p>
       ))}
       {r.matches.map((m) => (
         <p key={m.handledId}>
-          <b>Your phone order is now in BlueTide</b> as {m.po} (ordered{" "}
-          {day(m.poOrdered)}), so it&apos;s only counted once.
+          <b>Matched to BlueTide {m.po}</b> (ordered {day(m.poOrdered)}).
+          Counted once.
           {button("Not this one", () => notThisOne(m.handledId, m.po))}
         </p>
       ))}
       {r.handledNote && (
         <p>
-          <b>You marked this as handled</b> on {day(r.handledNote.handledOn)}.
-          In Done on the Monday screen until{" "}
-          {day(addDays(r.handledNote.handledOn, HANDLED_DAYS))}. Numbers
-          don&apos;t change.
+          <b>Marked as handled</b> on {day(r.handledNote.handledOn)}. In Done on
+          the Monday screen until{" "}
+          {day(addDays(r.handledNote.handledOn, HANDLED_DAYS))}. Numbers stay
+          the same.
           {r.handledNote.note && <> Note: {r.handledNote.note}</>}
           {button("Undo", () => removeHandled(r.handledNote!.id))}
         </p>

@@ -1,9 +1,9 @@
 "use client";
 // "I've handled this": Dana tells the app something it doesn't know yet.
 // Two choices (decision D29):
-//   1. "I ordered it": quantity + order date. Counted as on the way,
+//   1. "Order placed": quantity + order date. Counted as on order,
 //      arriving order date + real lead time. A matching BlueTide PO replaces it later.
-//   2. "No order needed": no numbers change; the item moves to Done for HANDLED_DAYS days.
+//   2. "Handled, no order": no numbers change; the item moves to Done for HANDLED_DAYS days.
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
 import { saveHandled } from "@/app/actions";
@@ -52,7 +52,7 @@ export default function HandledForm(props: Props) {
           ? props.canOrder
             ? "Add another order or note"
             : "Add another note"
-          : "I've handled this"}
+          : "Mark as handled"}
       </button>
       {open && <Dialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -94,14 +94,12 @@ function Dialog(props: Props & { onClose: () => void }) {
     // Check here for a quick answer; the server checks again (app/actions.ts).
     if (kind === "ordered") {
       if (!qty || !Number.isInteger(entered) || entered <= 0)
-        return setError(
-          `Enter how many ${entryUnit} you ordered, as a whole number.`,
-        );
+        return setError(`Enter the quantity in whole ${entryUnit}.`);
       if (qtyNum <= 0)
         return setError(
           `That's less than one ${props.unit === "cases" ? "case" : "lb"}.`,
         );
-      if (!orderDate) return setError("Enter the day you ordered.");
+      if (!orderDate) return setError("Enter the order date.");
       if (orderDate > props.today)
         return setError("The order date can't be after today.");
       if (bigWeeks !== null && !confirmBig) return setConfirmBig(true);
@@ -154,20 +152,19 @@ function Dialog(props: Props & { onClose: () => void }) {
             <ToggleOption
               checked={kind === "ordered"}
               onClick={() => setKind("ordered")}
-              label="I ordered it"
+              label="Order placed"
             />
             <ToggleOption
               checked={kind === "know"}
               onClick={() => setKind("know")}
-              label="No order needed"
+              label="Handled, no order"
             />
           </div>
         )}
 
         {kind === "know" && (
           <p className="mt-3 text-sm text-neutral-700">
-            {props.stuck && "Discounting or dumping it? "}Hidden for{" "}
-            {HANDLED_DAYS} days. Numbers don&apos;t change.
+            Moves to Done for {HANDLED_DAYS} days. Numbers stay the same.
           </p>
         )}
 
@@ -214,7 +211,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                       setError("");
                       setConfirmBig(false);
                     }}
-                    className="rounded-md bg-white px-2 py-2 text-base text-neutral-700 ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
+                    className="select-box min-h-10 rounded-md border border-neutral-400 py-2 pl-3 text-base text-neutral-800 hover:border-navy-600 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-600"
                   >
                     <option value={props.unit}>{props.unit}</option>
                     <option value={otherUnit}>{otherUnit}</option>
@@ -227,9 +224,7 @@ function Dialog(props: Props & { onClose: () => void }) {
               )}
             </div>
             <label className="text-sm">
-              <span className="mb-1 block text-neutral-700">
-                Day you ordered
-              </span>
+              <span className="mb-1 block text-neutral-700">Order date</span>
               <input
                 type="date"
                 min={addDays(props.today, -MAX_PHONE_ORDER_AGE_DAYS)}
@@ -257,7 +252,7 @@ function Dialog(props: Props & { onClose: () => void }) {
                     props.suggested +
                     props.weeksAfter.reduce((a, b) => a + b, 0)
                   ).toLocaleString("en-US")}.`}{" "}
-                Enter what you actually ordered.
+                Enter the quantity actually ordered.
               </p>
             )}
             {converted && entered > 0 && (
@@ -284,7 +279,7 @@ function Dialog(props: Props & { onClose: () => void }) {
         )}
 
         {noteOpen ? (
-          <label className="mt-4 block text-sm">
+          <label className="fade-in mt-4 block text-sm">
             <span className="sr-only">Note</span>
             <input
               autoFocus
@@ -311,9 +306,9 @@ function Dialog(props: Props & { onClose: () => void }) {
 
         {confirmBig && bigWeeks !== null && (
           <p className="mt-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900 ring-1 ring-yellow-200">
-            That&apos;s about {bigWeeks} weeks of sales (
-            {props.weekly.toLocaleString("en-US")} {props.unit} a week). Is that
-            right? Press Save again to confirm.
+            That is about {bigWeeks} weeks of sales (
+            {props.weekly.toLocaleString("en-US")} {props.unit} a week). Select
+            &ldquo;Yes, save&rdquo; to confirm.
           </p>
         )}
         {error && (
@@ -339,7 +334,7 @@ function Dialog(props: Props & { onClose: () => void }) {
               : confirmBig
                 ? "Yes, save"
                 : kind === "ordered"
-                  ? "Save and count it"
+                  ? "Save order"
                   : "Save"}
           </button>
         </div>
