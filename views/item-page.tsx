@@ -218,6 +218,17 @@ function Detail({ r, contact }: { r: ItemResult; contact: Contact }) {
           // Stock to clear: the job is to sell it off, so there is nothing to order (D58).
           canOrder={!r.dead && r.leadWeeks !== null && r.status !== "stuck"}
           stuck={r.status === "stuck"}
+          phoneOnly={r.status === "ok"}
+          atHarbor={[...r.stock.sellable, ...r.stock.expired].some(
+            (l) => l.location === HARBOR,
+          )}
+          latePo={
+            r.status === "late"
+              ? (r.incoming
+                  .filter((i) => i.late)
+                  .sort((a, b) => b.qty - a.qty)[0]?.ref ?? null)
+              : null
+          }
           alreadyHandled={r.handled}
         />
       </div>

@@ -4,6 +4,8 @@
 //   1. "Order placed": quantity + order date. Counted as on order,
 //      arriving order date + real lead time. A matching BlueTide PO replaces it later.
 //   2. "Handled, no order": no numbers change; the item moves to Done for HANDLED_DAYS days.
+// Items that need nothing ("OK") only get the phone order part: there is nothing to hide
+// from a to-do list, so "Handled, no order" would do nothing (D150).
 // Saves through a Server Action (app/actions.ts); the page then redraws with new numbers.
 import { useState, useTransition } from "react";
 import { saveHandled } from "@/app/actions";
@@ -31,10 +33,15 @@ type Props = {
   canOrder: boolean; // false for old-system, discontinued and Stock to clear items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
   stuck: boolean; // Stock to clear: the note is about discounting or dumping
+  phoneOnly: boolean; // OK items: just "Add a phone order", no two-way switch (D150)
+  latePo: string | null; // "PO-260394" when the item depends on a late order (D150)
+  atHarbor: boolean; // Stock to clear with stock at Harbor: offer "Moving out of Harbor" (D151)
 };
 
 export default function HandledForm(props: Props) {
   const [open, setOpen] = useState(false);
+  // An OK item that can't be ordered (old or discontinued, no stock): nothing to tell.
+  if (props.phoneOnly && !props.canOrder) return null;
 
   return (
     <>
@@ -48,11 +55,15 @@ export default function HandledForm(props: Props) {
             : "bg-navy-800 text-white hover:bg-navy-900"
         }`}
       >
-        {props.alreadyHandled
-          ? props.canOrder
-            ? "Add another order or note"
-            : "Add another note"
-          : "Mark as handled"}
+        {props.phoneOnly
+          ? props.alreadyHandled
+            ? "Add another phone order"
+            : "Add a phone order"
+          : props.alreadyHandled
+            ? props.canOrder
+              ? "Add another order or note"
+              : "Add another note"
+            : "Mark as handled"}
       </button>
       {open && <Dialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -67,6 +78,13 @@ function Dialog(props: Props & { onClose: () => void }) {
   const [orderDate, setOrderDate] = useState(props.today);
   const [note, setNote] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
+  // Stock to clear: one tap says what Dana did; saved at the start of the note (D151).
+  const [did, setDid] = useState<string | null>(null);
+  const didOptions = [
+    "Discounting",
+    "Dumping",
+    ...(props.atHarbor ? ["Moving out of Harbor"] : []),
+  ];
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
   const [confirmBig, setConfirmBig] = useState(false); // second click = "yes, that many"
@@ -111,14 +129,15 @@ function Dialog(props: Props & { onClose: () => void }) {
         qty: qtyNum,
         orderDate,
         // Keep what Dana actually typed, so the conversion can be checked later.
-        note: converted
-          ? [
-              note,
-              `Entered as ${entered.toLocaleString("en-US")} ${entryUnit}.`,
-            ]
-              .filter(Boolean)
-              .join(" ")
-          : note,
+        note: [
+          kind === "know" && did ? `${did}.` : "",
+          note,
+          converted
+            ? `Entered as ${entered.toLocaleString("en-US")} ${entryUnit}.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       });
       if (result.ok) props.onClose();
       else setError(result.error);
@@ -144,7 +163,7 @@ function Dialog(props: Props & { onClose: () => void }) {
           {props.name}
         </h2>
 
-        {props.canOrder && (
+        {props.canOrder && !props.phoneOnly && (
           <div
             className="mt-4 grid grid-cols-2 rounded-lg bg-neutral-100 p-1"
             role="radiogroup"
@@ -162,9 +181,44 @@ function Dialog(props: Props & { onClose: () => void }) {
           </div>
         )}
 
-        {kind === "know" && (
+        {kind === "know" && props.stuck && (
+          <div className="mt-4">
+            <p className="text-sm text-neutral-700">What was done?</p>
+            <div className="mt-1 flex flex-wrap gap-2" role="radiogroup">
+              {didOptions.map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  role="radio"
+                  aria-checked={did === o}
+                  // Tap again to clear: picking one is optional.
+                  onClick={() => setDid(did === o ? null : o)}
+                  className={`rounded-full px-3 py-1.5 text-sm transition-colors duration-300 ${
+                    did === o
+                      ? "bg-navy-800 text-white"
+                      : "text-navy-800 ring-1 ring-neutral-300 hover:bg-navy-50"
+                  }`}
+                >
+                  {o}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {kind === "know" && props.stuck && (
           <p className="mt-3 text-sm text-neutral-700">
-            Moves to Done for {HANDLED_DAYS} days. Numbers stay the same.
+            Moves to Done for {HANDLED_DAYS} days. Stock updates when BlueTide
+            shows the sale or dump.
+          </p>
+        )}
+
+        {kind === "know" && !props.stuck && (
+          <p className="mt-3 text-sm text-neutral-700">
+            {props.latePo &&
+              `For example: called ${props.vendorName} and ${props.latePo} is still coming. `}
+            Moves to Done for {HANDLED_DAYS} days. Numbers stay the same
+            {props.latePo ? "; the late order is still not counted." : "."}
           </p>
         )}
 
@@ -185,7 +239,9 @@ function Dialog(props: Props & { onClose: () => void }) {
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1 text-sm">
-                <span className="mb-1 block text-neutral-700">How many</span>
+                <span className="mb-1 block text-neutral-700">
+                  Quantity ordered
+                </span>
                 <input
                   type="number"
                   min={1}
@@ -237,23 +293,27 @@ function Dialog(props: Props & { onClose: () => void }) {
                 className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
             </label>
+            {/* Two choices, like a price list: the least, and a few weeks more (D118, D150).
+                The week-by-week sum is in Show the math. */}
             {props.suggested > 0 && (
-              <p className="col-span-2 -mt-1 text-sm text-neutral-700">
-                At least {props.suggested.toLocaleString("en-US")} {props.unit}{" "}
-                to last to {day(props.lastsTo)}.
-                {/* A worked example, so "the weeks after" becomes one number (D118). */}
-                {props.weeksAfter.length > 0 &&
-                  ` To last to ${day(addDays(props.lastsTo, 7 * props.weeksAfter.length))}: ${[
-                    props.suggested,
-                    ...props.weeksAfter,
-                  ]
-                    .map((n) => n.toLocaleString("en-US"))
-                    .join(" + ")} = ${(
-                    props.suggested +
-                    props.weeksAfter.reduce((a, b) => a + b, 0)
-                  ).toLocaleString("en-US")}.`}{" "}
-                Enter the quantity actually ordered.
-              </p>
+              <div className="col-span-2 -mt-1 text-sm text-neutral-700">
+                <p className="font-medium text-neutral-800">Suggested:</p>
+                <p className="tabular-nums">
+                  {props.suggested.toLocaleString("en-US")} {props.unit} → lasts
+                  to {day(props.lastsTo)}
+                </p>
+                {props.weeksAfter.length > 0 && (
+                  <p className="tabular-nums">
+                    {(
+                      props.suggested +
+                      props.weeksAfter.reduce((a, b) => a + b, 0)
+                    ).toLocaleString("en-US")}{" "}
+                    {props.unit} → lasts to{" "}
+                    {day(addDays(props.lastsTo, 7 * props.weeksAfter.length))} (
+                    {props.weeksAfter.length} more weeks)
+                  </p>
+                )}
+              </div>
             )}
             {converted && entered > 0 && (
               <p className="col-span-2 text-sm text-neutral-700">
