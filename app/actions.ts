@@ -34,7 +34,7 @@ export async function saveHandled(input: {
   if (dead && input.kind === "ordered")
     return {
       ok: false,
-      error: 'This item can\'t be ordered. Use "No order needed".',
+      error: 'This item cannot be ordered. Choose "Handled, no order".',
     };
   const note = (input.note ?? "").trim().slice(0, 300);
 
