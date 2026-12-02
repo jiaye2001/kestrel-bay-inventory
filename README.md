@@ -36,7 +36,7 @@ The Monday screen is a to-do list: a date, the item, and one thing to do.
 - "Runs out soon" means stock goes below zero at any point in that window. A gap under one day of sales isn't put on the list.
 - Each item stays in its own unit (cases, or pounds for catch weight), rounded to whole units before the math so the sums add up.
 - Six-month line: expiry before May 16, 2027. Stock sells oldest-expiry first.
-- The Monday screen counts in cases and dates, the way Dana does. What each batch cost is on the item page, as BlueTide exports it.
+- Every screen counts in cases (or pounds) and dates, the way Dana does. No dollar figures: what each batch cost stays in BlueTide.
 
 ## Out of scope
 

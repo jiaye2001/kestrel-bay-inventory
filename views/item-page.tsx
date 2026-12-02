@@ -22,7 +22,7 @@ import {
   TODAY,
 } from "@/model/config";
 import ContactLinks from "./contact-links";
-import { day, dayYear, longDay, money, num, monthYear } from "./format";
+import { day, dayYear, longDay, num, monthYear } from "./format";
 import { itemName } from "./item-name";
 import { WAS_DUE_TIP } from "./tips";
 
@@ -212,30 +212,15 @@ function storyFor(r: ItemResult): Story {
   const { action, detail } = actionFor(r); // the same words as the Monday screen (D70)
   const lands = r.earliestArrival ? day(r.earliestArrival) : "";
   const windowEnd = day(addDays(TODAY, 7 * r.lostWeeks.length - 1));
-  // The window reached past lead + extra weeks to catch a booked order (D72): say which one.
-  const bookedPast =
-    r.coverWeeks !== null && r.lostWeeks.length > r.coverWeeks
-      ? r.booked.map((b) => b.shipDate).at(-1)
-      : undefined;
-  // In time order: the gap no order can fix comes first, then what to do today (D70).
+  // What to do today first, then the gap before it lands (D70, D110).
   const shortSteps = (): StepText[] => {
     if (!p) return [];
     const steps: StepText[] = [];
-    if (p.missedBefore > 0) {
-      steps.push({
-        when: `${dayRange(r.runsOut!, addDays(gapEnds, -1))}, before any new order lands`,
-        title: `Buy ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
-        text: `About ${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} of sales we can't cover. Buy from another supplier, or ask ${r.vendorName} to ship sooner.`,
-        tone: "red",
-      });
-    }
     if (p.orderAtLeast > 0) {
       steps.push({
         when: "Today",
         title: `Order ${num(p.orderAtLeast)} ${u}`,
-        text: `Lands ${lands}. Covers ${lands}–${windowEnd}, including ${weeks(r.extraWeeks)} extra in case it's late${
-          bookedPast ? ` and the order booked for ${day(bookedPast)}` : ""
-        }.`,
+        text: `Lands ${lands} and lasts to ${windowEnd}, with ${weeks(r.extraWeeks)} spare in case it's late.`,
         tone: "plain",
       });
     } else if (coveredBy) {
@@ -244,6 +229,14 @@ function storyFor(r: ItemResult): Story {
         title: "Nothing to order",
         text: `${coveredBy.ref} (${num(coveredBy.qty)} ${u}) lands ${day(coveredBy.lands)} and covers after that.`,
         tone: "plain",
+      });
+    }
+    if (p.missedBefore > 0) {
+      steps.push({
+        when: `${dayRange(r.runsOut!, addDays(gapEnds, -1))}, before ${p.orderAtLeast > 0 ? "it lands" : "any new order lands"}`,
+        title: `Buy ~${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} elsewhere`,
+        text: `About ${num(p.missedBefore)} ${unitFor(p.missedBefore, u)} of sales we can't cover. Buy from another supplier, or ask ${r.vendorName} to ship sooner.`,
+        tone: "red",
       });
     }
     return steps;
@@ -256,7 +249,8 @@ function storyFor(r: ItemResult): Story {
         {
           when: "Today",
           title: action,
-          text: `${detail ?? late.ref}${late.blueTideDue ? `, was due ${day(late.blueTideDue)}` : ""}. Nobody knows when it lands, so the app doesn't count it.`,
+          // Both dates, named the same way as the Late orders table (D110).
+          text: `${detail ?? late.ref}.${late.blueTideDue ? ` BlueTide said ${day(late.blueTideDue)};` : ""} we estimated ${day(late.estimate)}. Nobody knows when it lands, so the app doesn't count it.`,
           tone: "plain",
         },
         ...(p && p.missedBefore > 0
@@ -682,12 +676,7 @@ function WhatWeHave({ r }: { r: ItemResult }) {
                 {l.note && ` · ${l.note}`}
               </span>
             </span>,
-            <span key="q">
-              {num(l.qty)}
-              <span className="block text-sm text-neutral-500">
-                {money(l.value)}
-              </span>
-            </span>,
+            <span key="q">{num(l.qty)}</span>,
             <span key="e">
               <span className="whitespace-nowrap">
                 {l.expiryDate ? dayYear(l.expiryDate) : "—"}
@@ -725,9 +714,6 @@ function WhatWeHave({ r }: { r: ItemResult }) {
               Data issue: {f}
             </li>
           ))}
-        {r.stock.notCounted.length === 0 && (
-          <li>Nothing on hold or damaged.</li>
-        )}
       </ul>
     </Card>
   );
@@ -836,10 +822,8 @@ function WhatsComing({ r }: { r: ItemResult }) {
             : "Nothing on order"
       }
       sub={late > 0 ? `+${num(late)} late, not counted` : undefined}
+      empty={r.incoming.length === 0}
     >
-      {r.incoming.length === 0 && (
-        <p className="text-sm text-neutral-600">Nothing on order.</p>
-      )}
       <div className="space-y-3">
         {r.incoming.map((p) => (
           <div key={p.ref + p.ordered} className="text-sm">
@@ -851,7 +835,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
             <ul className="mt-1 space-y-0.5 text-neutral-600">
               <li>Ordered {dayYear(p.ordered)}</li>
               <li>
-                Our estimate: {dayYear(p.estimate)} (ordered + {r.leadWeeks}{" "}
+                We estimated: {dayYear(p.estimate)} (ordered + {r.leadWeeks}{" "}
                 weeks)
               </li>
               <li className={p.late ? "text-amber-800" : "text-neutral-600"}>
@@ -861,7 +845,7 @@ function WhatsComing({ r }: { r: ItemResult }) {
               </li>
               {p.blueTideDue && (
                 <li className="inline-flex items-center gap-1">
-                  BlueTide date: {dayYear(p.blueTideDue)}
+                  BlueTide said: {dayYear(p.blueTideDue)}
                   <InfoTip text={WAS_DUE_TIP} alignRight />
                 </li>
               )}
@@ -987,13 +971,22 @@ function Card({
   title,
   total,
   sub,
+  empty,
   children,
 }: {
   title: string;
   total: string;
   sub?: string;
+  empty?: boolean; // nothing to open: a plain row, so "Nothing on order" isn't said twice (D110)
   children: React.ReactNode;
 }) {
+  if (empty)
+    return (
+      <div className="flex items-baseline justify-between gap-3 border-b border-neutral-200 px-5 py-3 last:border-0">
+        <span className="pl-5 font-semibold text-navy-800">{title}</span>
+        <span className="text-right text-neutral-700">{total}</span>
+      </div>
+    );
   return (
     <details className="group border-b border-neutral-200 last:border-0">
       <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 px-5 py-3 hover:bg-navy-50">
