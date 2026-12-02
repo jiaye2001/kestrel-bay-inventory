@@ -9,6 +9,7 @@ import { addDays, day, dayYear, longDay, num } from "./format";
 import type {
   AllItemRow,
   HandledRow,
+  LatePoRow,
   LateRow,
   RunsOutRow,
   StuckRow,
@@ -50,7 +51,8 @@ const makeInfo = (sixMonthLine: string) => ({
   arrives: `Uses real lead times: ${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}.`,
   orderAtLeast: `Covers the weeks until it lands, plus extra in case it's late: ${extraByVendor}.`,
   wasDue: WAS_DUE_TIP,
-  ourEstimate: "Order date plus the vendor's real lead time.",
+  ourEstimate:
+    "Order date plus the vendor's real lead time. When it will really land is unknown.",
   runsOut: "Counts only stock we can sell, plus orders on the way.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn: "The day the first unsold batch expires.",
@@ -65,6 +67,7 @@ export default function MondayScreen(props: {
   stockDate: string;
   runsOut: RunsOutRow[];
   lateOrder: LateRow[];
+  latePos: LatePoRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
   allItems: AllItemRow[];
@@ -118,7 +121,7 @@ export default function MondayScreen(props: {
 
   const titles: Record<TableView, { label: string }> = {
     order: { label: "Runs out soon" },
-    late: { label: "Late order" },
+    late: { label: "Late orders" },
     stuck: { label: "Stock to clear" },
     all: { label: "All items" },
   };
@@ -174,10 +177,10 @@ export default function MondayScreen(props: {
                           onClick={() => setView("order")}
                           label="See the order table →"
                         />
-                        {props.lateOrder.length > 0 && (
+                        {props.latePos.length > 0 && (
                           <SeeAll
                             onClick={() => setView("late")}
-                            label="See the late order table →"
+                            label="See all late orders →"
                           />
                         )}
                       </div>
@@ -247,12 +250,11 @@ export default function MondayScreen(props: {
                 rows={props.runsOut}
                 INFO={INFO}
                 late={props.lateOrder}
+                latePoCount={props.latePos.length}
                 onSeeLate={() => setView("late")}
               />
             )}
-            {view === "late" && (
-              <LateTable rows={props.lateOrder} INFO={INFO} />
-            )}
+            {view === "late" && <LateTable rows={props.latePos} INFO={INFO} />}
             {view === "stuck" && <StuckTable rows={props.stuck} INFO={INFO} />}
             {view === "all" && (
               <AllItemsTable
@@ -534,12 +536,14 @@ type OrderTableRow = {
 function RunsOutTable({
   rows,
   late,
+  latePoCount,
   INFO,
   onSeeLate,
 }: {
   INFO: Info;
   rows: RunsOutRow[];
   late: LateRow[];
+  latePoCount: number;
   onSeeLate: () => void;
 }) {
   const [group, setGroup] = useState<"none" | "vendor">("none");
@@ -565,7 +569,7 @@ function RunsOutTable({
       late: true,
       arrives: "—",
       action: r.action,
-      line: `${r.po} · ${num(r.poQty)} ${r.unit}`,
+      line: `${r.po} · ${num(r.poQty)} ${r.unit}${r.missedBefore > 0 ? `. If it never comes, ${r.orderAtLeast > 0 ? `order ${num(r.orderAtLeast)} and ` : ""}buy ~${num(r.missedBefore)} elsewhere` : ""}`,
     })),
   ].sort((a, b) => (a.runsOut ?? "9999").localeCompare(b.runsOut ?? "9999"));
   const toGroups = (list: OrderTableRow[]): TableGroup[] =>
@@ -634,10 +638,10 @@ function RunsOutTable({
           { label: "Vendor" },
         ]}
       />
-      {late.length > 0 && (
+      {latePoCount > 0 && (
         <p className="mt-4 text-base">
           <button onClick={onSeeLate} className="text-navy-600 hover:underline">
-            Late order details →
+            See all late orders →
           </button>
         </p>
       )}
@@ -890,18 +894,20 @@ function AllItemsTable(props: FinderProps) {
   return <ItemFinder {...props} />;
 }
 
-function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
+// Every late PO, so Dana can chase them all in one call. The ones an item depends on come
+// first with the day it runs out; the rest say "Not at risk" (D107).
+function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
   return (
     <>
       <TableIntro />
       <SplitTable
         rows={rows}
-        empty="Nothing depends on a late order."
+        empty="No late orders."
         toGroups={(list) => [
           {
             title: null,
             rows: list.map((r) => ({
-              key: r.code,
+              key: r.key,
               cells: [
                 <ItemLink
                   key="i"
@@ -909,11 +915,16 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
                   name={r.name}
                   handled={r.handled}
                 />,
-                `${num(r.onHand)} ${r.unit}`,
-                <b key="r">{day(r.runsOut)}</b>,
-                `${r.po} (${num(r.poQty)} ${r.unit})`,
+                `${r.po} · ${num(r.qty)} ${r.unit}`,
                 day(r.estimate),
                 day(r.poDue),
+                r.itemRunsOut ? (
+                  <b key="r">Runs out {day(r.itemRunsOut)}</b>
+                ) : (
+                  <span key="r" className="text-neutral-600">
+                    Not at risk
+                  </span>
+                ),
                 r.vendor,
               ],
             })),
@@ -921,11 +932,10 @@ function LateTable({ rows, INFO }: { INFO: Info; rows: LateRow[] }) {
         ]}
         head={[
           { label: "Item" },
-          { label: "Left" },
-          { label: "Runs out without it" },
           { label: "Late order" },
-          { label: "Should have landed", info: INFO.ourEstimate },
+          { label: "Was due (our estimate)", info: INFO.ourEstimate },
           { label: "BlueTide said", info: INFO.wasDue },
+          { label: "Without it" },
           { label: "Vendor" },
         ]}
       />

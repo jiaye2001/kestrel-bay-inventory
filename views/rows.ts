@@ -35,6 +35,8 @@ export type LateRow = {
   poQty: number;
   poDue: string | null; // BlueTide's date
   estimate: string; // order date + real lead time: what decides it's late
+  missedBefore: number; // short if the late PO never comes (D108)
+  orderAtLeast: number; // and what a new order would need to be then
   action: string; // the one sentence every screen shows (D70)
   actionSub?: string;
   detail?: string;
@@ -99,9 +101,26 @@ export type AllItemRow = {
   handled: string | null;
 };
 
+// Every PO that's past our estimate and still not here: the list Dana chases Bien Xanh
+// with. itemRunsOut is set only when the item runs short without it (D107).
+export type LatePoRow = {
+  key: string;
+  code: string;
+  name: string;
+  vendor: string;
+  po: string;
+  qty: number;
+  unit: string;
+  estimate: string; // order date + real lead time
+  poDue: string | null; // BlueTide's date
+  itemRunsOut: string | null;
+  handled: string | null;
+};
+
 export type MondayData = {
   runsOut: RunsOutRow[];
   lateOrder: LateRow[];
+  latePos: LatePoRow[];
   stuck: StuckRow[];
   handled: HandledRow[];
   allItems: AllItemRow[];
@@ -164,6 +183,8 @@ export function actionFor(r: ItemResult): {
       .sort((a, b) => b.qty - a.qty)[0];
     return {
       action: `Call ${r.vendorName} about the late order`,
+      // The late PO isn't counted, so missed is what's short if it never comes (D108).
+      actionSub: missed > 0 ? `or buy ~${num(missed)} elsewhere` : undefined,
       detail: late ? `${late.ref}, ${num(late.qty)} ${r.unit}` : undefined,
     };
   }
@@ -352,6 +373,8 @@ export function mondayData(results: ItemResult[]): MondayData {
         poQty: Math.round(late.qty),
         poDue: late.blueTideDue,
         estimate: late.estimate,
+        missedBefore: r.plan?.missedBefore ?? 0,
+        orderAtLeast: r.plan?.orderAtLeast ?? 0,
         ...actionFor(r),
         handled: handledTag(r),
       };
@@ -465,5 +488,30 @@ export function mondayData(results: ItemResult[]): MondayData {
     // By name, the way the table reads (D85).
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { runsOut, lateOrder, stuck, handled, allItems };
+  const latePos: LatePoRow[] = results
+    .flatMap((r) =>
+      r.incoming
+        .filter((i) => i.late && i.source === "po")
+        .map((i) => ({
+          key: `${r.item.code}-${i.ref}`,
+          code: r.item.code,
+          name: itemName(r.item.description),
+          vendor: r.vendorLabel,
+          po: i.ref,
+          qty: Math.round(i.qty),
+          unit: r.unit,
+          estimate: i.estimate,
+          poDue: i.blueTideDue,
+          itemRunsOut: r.status === "late" ? r.runsOut : null,
+          handled: handledTag(r),
+        })),
+    )
+    // At risk first (soonest run-out), then the oldest late order.
+    .sort(
+      (a, b) =>
+        (a.itemRunsOut ?? "9999").localeCompare(b.itemRunsOut ?? "9999") ||
+        a.estimate.localeCompare(b.estimate),
+    );
+
+  return { runsOut, lateOrder, latePos, stuck, handled, allItems };
 }
