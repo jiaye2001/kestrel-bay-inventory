@@ -37,7 +37,9 @@ export function SplitTable<T extends { handled: string | null }>(props: {
             </span>
           </button>
           <SlideOpen open={doneOpen}>
-            <div className="mt-2 opacity-75">
+            {/* On a phone the cards reach the group's edges, as wide as the cards above,
+                so their labels fit on one line (D203). */}
+            <div className="-mx-3 mt-2 opacity-75 sm:mx-0">
               <Table head={props.head} groups={props.toGroups(done)} />
             </div>
           </SlideOpen>

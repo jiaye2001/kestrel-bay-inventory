@@ -134,9 +134,13 @@ export function Table({
                           key={h.label}
                           className={h.wideOnPhone ? "col-span-2" : undefined}
                         >
+                          {/* The ⓘ stays with the last word, as in the laptop header, so a
+                              narrow card (the Done group) wraps between words instead of
+                              leaving the ⓘ alone at the far right (D158, D203). */}
                           <dt className="text-sm text-neutral-700">
-                            <span className="inline-flex items-center gap-1">
-                              {h.label}
+                            {h.label.split(" ").slice(0, -1).join(" ")}{" "}
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                              {h.label.split(" ").slice(-1)[0]}
                               {h.info && (
                                 <InfoTip
                                   text={h.info}

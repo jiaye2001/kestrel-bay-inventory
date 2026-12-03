@@ -33,11 +33,11 @@ export function WhatWeSell({ r }: { r: ItemResult }) {
           <>
             <dt className="text-neutral-700">Planning window</dt>
             <dd className="text-neutral-800">
-              {/* The rule, then the date it reaches when booked orders stretch it (D72, D161). */}
+              {/* The rule, then why it is longer when a booked order ships after it (D72, D161, D202). */}
               {weeks(planned.length)} (lead time {weeks(r.leadWeeks)} + extra
               stock {weeks(r.extraWeeks)}
               {planned.length > r.leadWeeks + (r.extraWeeks ?? 0)
-                ? ` = ${weeks(r.leadWeeks + (r.extraWeeks ?? 0))}; extended ${weeks(planned.length - r.leadWeeks - (r.extraWeeks ?? 0))} to the last booked order, ${day(
+                ? ` = ${weeks(r.leadWeeks + (r.extraWeeks ?? 0))}; plus ${weeks(planned.length - r.leadWeeks - (r.extraWeeks ?? 0))} to cover a booked order shipping ${day(
                     r.booked
                       .map((b) => b.shipDate)
                       .sort()
