@@ -28,18 +28,12 @@ The kickoff call's final playback was the spec: one screen, real lead times, ope
 **My own calls:**
 
 - Vietnam uses 12 weeks, the safe end of Dana's range.
-- **Stock:** latest snapshot only; New Bedford, Providence and Harbor are sellable; QA hold, damaged, negative lots and expired lots are not. Item codes are trimmed and uppercased, which merges three duplicate items.
-- **Demand:** invoiced sales only, without transfers, $0 samples, credits and the one-off cruise order. Each week ahead expects the larger of the last-8-weeks average and the same week last year, so holiday peaks aren't averaged away. A week with no sales last year (likely a stockout) uses last year's average instead. Booked orders count when they are larger than the forecast, never on top of it. Items with no sales in 8 weeks are "not selling" and are never suggested for reorder.
-- **On order:** a PO arrives at order date + real lead time; BlueTide's expected date is shown only for comparison. A PO past that date is late and not counted.
+- **Stock:** latest snapshot only; New Bedford, Providence and Harbor are sellable; QA hold, damaged and expired lots are not, and a lot with a negative quantity counts as 0. Item codes are trimmed and uppercased, which merges three duplicate items.
+- **Demand:** invoiced sales only, without transfers, $0 samples, returns (credit memos) and the one-off cruise order. Each week's forecast is the larger of the last-8-weeks average and the same week last year, so holiday peaks aren't averaged away. A week with no sales last year (likely a stockout) uses last year's average instead. Booked orders (not yet shipped) replace the forecast for their week when larger, never added on top. Items with no sales in 8 weeks are "not selling" and are never suggested for reorder.
+- **On order:** a PO arrives at order date + real lead time; BlueTide's expected date is shown only for comparison. Once the app's arrival date has passed, the PO is late and not counted.
 - **Planning window:** lead time + extra stock, extended to the last booked order if later.
-- **Stuck:** stock sells oldest expiry first at the weekly forecast; what can't sell before expiry "will likely expire". Six-month line = expiry before May 16, 2027. Harbor stock is flagged when it covers more than 4 weeks beyond the window, or the item stopped selling.
+- **Stock to clear:** soonest-expiring stock sells first at the weekly forecast; what can't sell before expiry "will likely expire". Six-month line = expiry before May 16, 2027. Harbor stock is flagged when the item's stock covers more than 4 weeks beyond the planning window, or the item stopped selling.
 - **No dollar figures.** Dana plans in cases, and every number on screen is one she already uses. The data has a unit cost per lot, so a dollar view is a small addition; Harbor's storage rate is not in the data at all.
-
-## Data model and API
-
-- **Database (Neon Postgres):** six tables loaded once from the BlueTide CSVs (`vendors`, `items`, `customers`, `inventory_lots`, `purchase_orders`, `sales_lines`). The import only fixes formats and keeps every row, so the rules live in code and changing one needs no re-import. The app writes to one table, `handled`, which a re-import never touches.
-- **Server:** each page is a server component that loads the data, runs `model/calc.ts`, and passes plain rows to the view. All math runs on the server.
-- **Writes:** three Server Actions in `app/actions.ts`: save a handled entry, remove one, and reject an automatic PO match ("not this one"). Inputs are validated on the server.
 
 ## Out of scope
 
