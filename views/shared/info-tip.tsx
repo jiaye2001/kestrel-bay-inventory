@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
 // The tip is placed so it always fits on the screen, on a laptop or a phone (D111).
-// It is fixed to the screen, not to the card, so a card that clips its corners
-// (overflow-hidden) can't cut it off (D157).
+// It is drawn on the page's top layer (a portal to <body>), fixed to the screen, so no card
+// or folded section around the ⓘ can cut it off, in any browser (D157, D204).
 const TIP_WIDTH = 320; // wider for the bigger text (D119)
 const EDGE = 8; // px kept clear of the screen edge
 
@@ -62,7 +63,8 @@ export default function InfoTip({
     if (!open) return;
     const close = () => setOpenState(false);
     const closeOutside = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !tipRef.current?.contains(t)) close();
     };
     window.addEventListener("scroll", close, { passive: true, capture: true });
     document.addEventListener("pointerdown", closeOutside, true);
@@ -94,21 +96,23 @@ export default function InfoTip({
           i
         </span>
       </button>
-      {open && (
-        <span
-          ref={tipRef}
-          role="tooltip"
-          style={{
-            left: place.left,
-            top: place.top,
-            width: place.width,
-            visibility: place.measured ? "visible" : "hidden",
-          }}
-          className={`fade-in fixed z-30 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
-        >
-          {text}
-        </span>
-      )}
+      {open &&
+        createPortal(
+          <span
+            ref={tipRef}
+            role="tooltip"
+            style={{
+              left: place.left,
+              top: place.top,
+              width: place.width,
+              visibility: place.measured ? "visible" : "hidden",
+            }}
+            className={`fade-in fixed z-50 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}
+          >
+            {text}
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }
