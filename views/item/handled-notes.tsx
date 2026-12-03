@@ -5,6 +5,7 @@ import { notThisOne, removeHandled } from "@/app/actions";
 import type { ItemResult } from "@/model/calc";
 import { HANDLED_DAYS } from "@/model/config";
 import { addDays, day, num } from "@/views/shared/format";
+import { unitFor } from "@/views/item/wording";
 import { splitNote } from "@/views/rows/handled-note";
 
 export default function HandledNotes({ r }: { r: ItemResult }) {
@@ -32,7 +33,8 @@ export default function HandledNotes({ r }: { r: ItemResult }) {
     ...phone.map((p) => ({
       key: `p${p.handledId}`,
       label: "Phone order",
-      detail: `${num(p.qty)} ${r.unit}, ordered ${day(p.ordered)} · arrives ${day(p.estimate)}`,
+      // The note Dana typed shows here too, as on a Handled, no order row (D205).
+      detail: `${num(p.qty)} ${unitFor(p.qty, r.unit)}, ordered ${day(p.ordered)} · arrives ${day(p.estimate)}${p.note ? ` · ${p.note}` : ""}`,
       action: link("Delete", () => removeHandled(p.handledId!)),
     })),
     ...r.matches.map((m) => ({

@@ -94,7 +94,7 @@ export function handledTag(r: ItemResult): string | null {
     .filter((i) => i.source === "phone")
     .map(
       (i) =>
-        `Phone order ${num(i.qty)} ${r.unit}, ${day(i.ordered)} · arrives ${day(i.estimate)}`,
+        `Phone order ${num(i.qty)} ${i.qty === 1 && r.unit === "cases" ? "case" : r.unit}, ${day(i.ordered)} · arrives ${day(i.estimate)}${i.note ? ` · "${short(i.note)}"` : ""}`,
     );
   if (r.matches.length)
     parts.push(
