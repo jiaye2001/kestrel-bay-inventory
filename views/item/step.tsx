@@ -1,14 +1,7 @@
 // One next-step card on the item page ("Today: Order at least 105 cases").
 import type { StepText } from "./story";
 
-export function Step({
-  when,
-  title,
-  text,
-  tone,
-  options,
-  optionsLabel,
-}: StepText) {
+export function Step({ when, title, text, tone, options }: StepText) {
   const style = {
     plain: "ring-neutral-300",
     red: "bg-red-50 ring-red-200 text-red-800",
@@ -26,9 +19,6 @@ export function Step({
         >
           {text}
         </p>
-      )}
-      {options && options.length > 0 && optionsLabel && (
-        <p className="mt-2 text-sm font-medium">{optionsLabel}</p>
       )}
       {options && options.length > 0 && (
         <ul className="mt-1 space-y-0.5 text-base tabular-nums">

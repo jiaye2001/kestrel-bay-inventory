@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths,
-  afterPlanFor,
   bookedOrders,
   calcItem,
   expiresUnsold,
@@ -597,28 +596,5 @@ describe("edge cases fixed in the full audit (D116)", () => {
     );
     expect(r.shortBy).toBe(0);
     expect(r.status).toBe("ok");
-  });
-});
-
-describe("each extra week after the window (D118)", () => {
-  it("lists the 4 forecast weeks right after the planning window", () => {
-    const sales = Array.from({ length: 8 }, (_, w) =>
-      sale({
-        shipDate: new Date(Date.UTC(2026, 8, 22 + 7 * w))
-          .toISOString()
-          .slice(0, 10),
-        qty: 43,
-      }),
-    );
-    const a = afterPlanFor(
-      shrimp,
-      { items: [shrimp], lots: [], pos: [], sales, customers, handled: [] },
-      14,
-      TODAY,
-    );
-    expect(a).toEqual({
-      from: "2027-02-22",
-      weeks: [43, 43, 43, 43],
-    });
   });
 });

@@ -4,7 +4,6 @@
 // (dates, units, stock, demand, incoming, weeks, stuck); this file puts one item together
 // and re-exports them all, so the rest of the app imports from "@/model/calc".
 import {
-  AFTER_PLAN_WEEKS,
   HANDLED_DAYS,
   HARBOR,
   HARBOR_EXTRA_WEEKS,
@@ -104,7 +103,6 @@ export type ItemResult = {
   shortBy: number; // biggest gap in the window (decides "Runs out soon", D32)
   plan: OrderPlan | null; // what a new order can and can't fix (D39)
   // The weeks right after the planning window: what each extra week of an order adds (D118).
-  afterPlan: { from: string; weeks: number[] } | null;
   status: Status; // where it shows on Home
   stuck: StuckLots;
   stuckValue: number;
@@ -293,7 +291,6 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     earliestArrival: vendor ? addDays(today, 7 * vendor.leadWeeks) : null,
     shortBy: short,
     plan: vendor && lost.length ? orderPlan(lost, vendor.leadWeeks) : null,
-    afterPlan: afterPlanFor(item, data, lost.length, today),
     status,
     stuck,
     stuckValue: Math.round(stuckValue),
@@ -326,29 +323,6 @@ export const locationName = (code: string) => LOCATION_NAMES[code] ?? code;
 
 function sum(values: number[]) {
   return values.reduce((a, b) => a + b, 0);
-}
-
-// The forecast for the AFTER_PLAN_WEEKS weeks after the planning window (same rule as
-// every other week, D38): "to last longer, the weeks after add 102, 39, 39, 39" (D118).
-export function afterPlanFor(
-  item: Item,
-  data: Data,
-  planWeeks: number,
-  today: string,
-): ItemResult["afterPlan"] {
-  if (planWeeks === 0) return null;
-  const all = weeklyDemand(
-    item,
-    data.sales,
-    data.customers,
-    planWeeks + AFTER_PLAN_WEEKS,
-    today,
-  ).byWeek;
-  const weeks = all.slice(planWeeks, planWeeks + AFTER_PLAN_WEEKS);
-  if (weeks.length === 0) return null;
-  // The weeks themselves, not an average: crab's 102, 39, 39, 39 averages to a
-  // misleading 55 (D118).
-  return { from: addDays(today, 7 * planWeeks), weeks };
 }
 
 // When an item runs short, what ends the gap: an order already on its way that lands before

@@ -70,10 +70,6 @@ export const BIG_ORDER_WEEKS = 26;
 // sales go. Past it, the item page says "more than a year of sales".
 export const MAX_FORECAST_WEEKS = 52;
 
-// "Order at least N" only lasts to the end of the planning window. To help Dana order for
-// longer, the app lists this many forecast weeks right after it (D118).
-export const AFTER_PLAN_WEEKS = 4;
-
 // A BlueTide PO placed this many days after a phone order replaces it (D12 auto-match).
 export const AUTO_MATCH_DAYS = 10;
 

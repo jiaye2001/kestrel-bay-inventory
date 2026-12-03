@@ -29,7 +29,6 @@ type Props = {
   weekly: number; // usual weekly sales, for the "is that right?" check
   suggested: number; // the least to order; any amount is fine (D112, D118)
   lastsTo: string; // the suggested amount lasts to this day
-  weeksAfter: number[]; // the forecast for the weeks past lastsTo (D118)
   phoneOrders: { qty: number; ordered: string }[]; // already recorded for this item
   canOrder: boolean; // false for old-system, discontinued and Stock to clear items: only "No order needed"
   alreadyHandled: boolean; // something is already recorded: the button gets quieter (D35)
@@ -297,29 +296,14 @@ function Dialog(props: Props & { onClose: () => void }) {
                 className="w-full rounded-md px-3 py-2 text-base ring-1 ring-neutral-300 focus:outline-none focus:ring-2 focus:ring-navy-600"
               />
             </label>
-            {/* Two choices, like a price list: the least, and a few weeks more (D118, D150).
-                The week-by-week sum is in Show the math. */}
+            {/* The least to order and how long it lasts, as on the item page's Today card.
+                How long an order should last is Dana's call; the weekly forecast is in
+                Show the math (D118, D190). */}
             {props.suggested > 0 && (
-              <div className="sm:col-span-2 -mt-1 text-sm text-neutral-700">
-                <p className="font-medium text-neutral-800">
-                  Total order size:
-                </p>
-                <p className="tabular-nums">
-                  {props.suggested.toLocaleString("en-US")} {props.unit} →
-                  covers through {day(props.lastsTo)}
-                </p>
-                {props.weeksAfter.length > 0 && (
-                  <p className="tabular-nums">
-                    {(
-                      props.suggested +
-                      props.weeksAfter.reduce((a, b) => a + b, 0)
-                    ).toLocaleString("en-US")}{" "}
-                    {props.unit} → covers through{" "}
-                    {day(addDays(props.lastsTo, 7 * props.weeksAfter.length))} (
-                    {props.weeksAfter.length} weeks longer)
-                  </p>
-                )}
-              </div>
+              <p className="sm:col-span-2 -mt-1 text-sm tabular-nums text-neutral-700">
+                At least {props.suggested.toLocaleString("en-US")} {props.unit}{" "}
+                → covers through {day(props.lastsTo)}
+              </p>
             )}
             {converted && entered > 0 && (
               <p className="sm:col-span-2 text-sm text-neutral-700">

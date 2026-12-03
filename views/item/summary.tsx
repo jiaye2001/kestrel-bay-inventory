@@ -105,7 +105,6 @@ export function ItemSummary({
         weekly={r.demand.weekly}
         suggested={r.plan?.orderAtLeast ?? 0}
         lastsTo={addDays(TODAY, 7 * r.lostWeeks.length - 1)}
-        weeksAfter={r.afterPlan?.weeks ?? []}
         phoneOrders={r.incoming
           .filter((i) => i.source === "phone")
           .map((i) => ({ qty: i.qty, ordered: i.ordered }))}
