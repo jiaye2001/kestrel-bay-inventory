@@ -249,7 +249,9 @@ function ToExpiry({ r }: { r: ItemResult }) {
             <tr className="border-b border-neutral-200 text-neutral-800 [&>th]:py-1">
               <th className="pr-4 font-semibold">Up to</th>
               <th className="pr-4 font-semibold">Weeks added (forecast)</th>
-              <th className="font-semibold">Sales from today</th>
+              <th className="whitespace-nowrap font-semibold">
+                Sales from today
+              </th>
             </tr>
           </thead>
           <tbody>
