@@ -43,15 +43,12 @@ The kickoff call's final playback was the spec: one screen, real lead times, ope
 
 ## Out of scope
 
-Fresh product, Marco's requests (pricing lookups, routes, emails), login, automatic imports, writing back to BlueTide, and order sizes rounded to containers or vendor minimums (no such data).
-
-## Known limits
-
-- "Today" is fixed and data is loaded by hand (`npm run import`); a re-import replaces the BlueTide tables and keeps what Dana entered.
-- No login: anyone with the link can add or remove handled entries.
-- Matching the same calendar week last year is one week off at each end of Lent, which moves each year. It doesn't affect today's plan: groundfish only plans 3–5 weeks ahead.
-- Extra stock extends how far ahead the app plans; it is not a minimum stock floor (PAN-0507 dips to 13 cases the week before its PO arrives).
-- A phone order matches the first BlueTide PO for the same item within 10 days, without checking the quantity; "Not this one" undoes a wrong match.
+- Fresh product (bought daily off the day boats)
+- Marco's requests: pricing lookups, routes, emails
+- Login
+- Automatic imports
+- Writing back to BlueTide
+- Order sizes rounded to containers or vendor minimums (no such data)
 
 ## What I'd do next
 
