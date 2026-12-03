@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // ⓘ that explains a rule. Opens on hover (laptop) or tap (phone).
 // The tip is placed so it always fits on the screen, on a laptop or a phone (D111).
@@ -24,6 +24,7 @@ export default function InfoTip({
     bottom?: number;
   }>({ left: 0, top: 0, width: TIP_WIDTH });
   const ref = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
   const setOpen = (v: boolean) => {
     if (v && ref.current) {
       const box = ref.current.getBoundingClientRect();
@@ -44,6 +45,21 @@ export default function InfoTip({
     }
     setOpenState(v);
   };
+  // A long tip can still run past the bottom of the window (a 5-line tip near the bottom of a
+  // table): once it is drawn and its height is known, move it above the ⓘ if it does not fit
+  // below (D193).
+  useLayoutEffect(() => {
+    if (!open || !tipRef.current || !ref.current || place.top === undefined)
+      return;
+    const tip = tipRef.current.getBoundingClientRect();
+    if (tip.bottom <= window.innerHeight - EDGE) return;
+    const box = ref.current.getBoundingClientRect();
+    setPlace({
+      left: place.left,
+      width: place.width,
+      bottom: window.innerHeight - box.top + 4,
+    });
+  }, [open, place]);
   // A fixed tip would stay put while the page scrolls, so scrolling closes it.
   useEffect(() => {
     if (!open) return;
@@ -76,6 +92,7 @@ export default function InfoTip({
       </button>
       {open && (
         <span
+          ref={tipRef}
           role="tooltip"
           style={place}
           className={`fade-in fixed z-30 whitespace-normal rounded-md bg-navy-900 px-3 py-2 text-left text-sm font-normal leading-relaxed text-white shadow-lg`}

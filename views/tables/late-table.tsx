@@ -31,8 +31,13 @@ export function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
                   handled={r.handled}
                   showCode={false}
                 />,
-                <span key="p" className="whitespace-nowrap">
-                  {r.po} · {num(r.qty)} {r.unit}
+                // One line when there is room; on a narrower laptop it breaks after the PO
+                // instead of running into the date column (D195).
+                <span key="p">
+                  <span className="whitespace-nowrap">{r.po} ·</span>{" "}
+                  <span className="whitespace-nowrap">
+                    {num(r.qty)} {r.unit}
+                  </span>
                 </span>,
                 day(r.poDue),
                 day(r.estimate),
@@ -64,7 +69,7 @@ export function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
             width: "w-[12%]",
           },
           {
-            label: "App estimate (passed)",
+            label: "App estimate",
             info: INFO.ourEstimate,
             width: "w-[11%]",
           },

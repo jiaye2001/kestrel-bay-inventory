@@ -26,7 +26,7 @@ export const makeInfo = (sixMonthLine: string) => ({
   arrives: `Today plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}).`,
   orderAtLeast: `Minimum order: covers the lead time plus extra stock (${extraByVendor}). The item page shows what each further week needs.`,
   wasDue: WAS_DUE_TIP,
-  ourEstimate: `Order date plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}). Actual arrival date is unknown.`,
+  ourEstimate: `Order date plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}). This date has passed, so the order counts as late. Actual arrival date is unknown.`,
   runsOut: "Sellable stock plus orders on the way. Late orders not counted.",
   whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn:

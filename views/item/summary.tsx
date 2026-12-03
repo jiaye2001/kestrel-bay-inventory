@@ -58,7 +58,7 @@ export function ItemSummary({
             {story.facts.map((f) => (
               <div
                 key={f.label + f.value}
-                className={`rounded-lg px-4 py-2.5 ${f.late ? "bg-yellow-50 ring-1 ring-yellow-300" : "bg-neutral-100"}`}
+                className={`rounded-lg px-4 py-2.5 ${f.late ? "bg-yellow-50 ring-1 ring-yellow-300" : "bg-white ring-1 ring-neutral-200"}`}
               >
                 <p
                   className={`text-sm ${f.late ? "text-yellow-900" : "text-neutral-700"}`}
