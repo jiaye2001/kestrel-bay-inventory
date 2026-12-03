@@ -293,12 +293,13 @@ function okFacts(r: ItemResult): Fact[] {
     value: weeks(r.leadWeeks), // the vendor is on the line right below (D143)
   });
   // An OK item can still have a late PO (it's in the Late orders table), so say it here
-  // instead of only inside On order (D122).
+  // instead of only inside On order (D122). "Not at risk without it", as in the Late orders
+  // table: the order still matters later, the item just does not depend on it yet (D191).
   for (const i of r.incoming.filter((x) => x.late))
     facts.push({
       label: "Late order",
       value: i.ref,
-      sub: `${num(i.qty)} ${r.unit} · not needed to stay in stock`,
+      sub: `${num(i.qty)} ${r.unit} · not at risk without it`,
       late: true,
     });
   return facts;
