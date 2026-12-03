@@ -1,5 +1,12 @@
 // The item page's "Show the math" section: the sums behind the steps and the week-by-week table.
-import { type ItemResult, addDays, gapFor } from "@/model/calc";
+import {
+  type ItemResult,
+  addDays,
+  daysBetween,
+  gapFor,
+  locationName,
+  salesUntil,
+} from "@/model/calc";
 import { RECENT_WEEKS, TODAY } from "@/model/config";
 import { day, num, weeks } from "@/views/shared/format";
 import { Card } from "./parts";
@@ -148,6 +155,120 @@ export function WeekByWeek({ r }: { r: ItemResult }) {
           </div>
         ))}
       </dl>
+      <ToExpiry r={r} />
     </Card>
+  );
+}
+
+// The table above stops at the planning window, but the lot chart's "N sell" numbers run to
+// each lot's expiry date. This carries the same weekly forecast on to those dates, one row
+// per lot, so each number can be added up by hand (D206). Part weeks count only the days
+// before the expiry date, as the lot chart does.
+function ToExpiry({ r }: { r: ItemResult }) {
+  if (r.demand.stopped || r.expiresUnsold.qty <= 0) return null;
+  const f = r.expiryForecast;
+  const tableEnd = addDays(TODAY, 7 * r.lostWeeks.length);
+  const lots = r.stock.sellable
+    .filter((l) => l.expiryDate && l.expiryDate > tableEnd)
+    .sort((a, b) => a.expiryDate!.localeCompare(b.expiryDate!));
+  if (lots.length === 0) return null;
+  // "43 + 50 + 13 (2 of 7 days at 45)": the forecast for each week (or part of one) between
+  // two dates.
+  const pieces = (from: string, to: string) => {
+    const a = daysBetween(TODAY, from);
+    const b = daysBetween(TODAY, to);
+    const out: React.ReactNode[] = [];
+    for (let w = Math.floor(a / 7); w * 7 < b; w++) {
+      const q = f[w] ?? f.at(-1) ?? 0;
+      const used = Math.min(b, w * 7 + 7) - Math.max(a, w * 7);
+      // A part week shows the cases it adds first, so the row adds up: "13 (2 of 7 days at 45)".
+      // The cases to add stand out; the note on a part week is small and gray (D206).
+      if (used > 0)
+        out.push(
+          <span key={w}>
+            {out.length > 0 && " + "}
+            <span className="font-semibold text-navy-900">
+              {num(used === 7 ? q : Math.round((q * used) / 7))}
+            </span>
+            {used < 7 && (
+              <span className="text-xs text-neutral-500">
+                {" "}
+                ({used} of 7 days at {num(q)})
+              </span>
+            )}
+          </span>,
+        );
+    }
+    return out;
+  };
+  const rows: {
+    to: string;
+    what: string;
+    added: React.ReactNode;
+    total: number;
+  }[] = [
+    {
+      to: day(addDays(tableEnd, -1)),
+      what: "end of the table above",
+      added: `Forecast column, ${day(TODAY)} – ${day(addDays(tableEnd, -1))}`,
+      total: Math.round(salesUntil(f, TODAY, tableEnd)),
+    },
+  ];
+  let from = tableEnd;
+  for (const date of [...new Set(lots.map((l) => l.expiryDate!))]) {
+    const here = lots.filter((l) => l.expiryDate === date);
+    rows.push({
+      to: day(date),
+      what: here
+        .map(
+          (l) =>
+            `${num(l.qty)} ${r.unit} at ${locationName(l.location)} expire`,
+        )
+        .join("; "),
+      added: (
+        <>
+          {day(from)} – {day(addDays(date, -1))}: {pieces(from, date)}
+        </>
+      ),
+      total: Math.round(salesUntil(f, TODAY, date)),
+    });
+    from = date;
+  }
+  return (
+    <div className="mt-5 border-t border-neutral-100 pt-3">
+      <p className="text-sm font-medium text-neutral-800">
+        Expected sales up to each lot&apos;s expiry date
+      </p>
+      <p className="text-sm text-neutral-600">
+        The same weekly forecast, carried past the table; a part week counts
+        only the days before the expiry date.
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[36rem] text-left text-sm tabular-nums">
+          <thead>
+            <tr className="border-b border-neutral-200 text-neutral-800 [&>th]:py-1">
+              <th className="pr-4 font-semibold">Up to</th>
+              <th className="pr-4 font-semibold">Weeks added (forecast)</th>
+              <th className="font-semibold">Sales from today</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.to}
+                className="border-b border-neutral-100 align-top"
+              >
+                <td className="py-1.5 pr-4">
+                  <span className="font-medium">{row.to}</span>
+                  <span className="block text-neutral-600">{row.what}</span>
+                </td>
+                <td className="py-1.5 pr-4 text-neutral-700">{row.added}</td>
+                <td className="py-1.5 font-semibold">{num(row.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

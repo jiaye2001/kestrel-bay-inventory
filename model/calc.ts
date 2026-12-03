@@ -110,6 +110,9 @@ export type ItemResult = {
   // Expected sales from today up to each sellable lot's expiry date, oldest first: the
   // numbers behind each lot's "N sell" in the lot chart (D182).
   salesByExpiry: { date: string; qty: number }[];
+  // The weekly forecast those sales come from, from today to the last lot's expiry: shown
+  // under Show the math so each lot's number can be added up by hand (D206).
+  expiryForecast: number[];
   harborTooLong: { weeksOfCover: number | null } | null; // null weeks = stopped selling
   handledNote: Handled | null; // active "No order needed" note (7 days)
   handled: boolean; // Dana told the app something: a phone order or "No order needed" (D34)
@@ -295,6 +298,7 @@ export function calcItem(item: Item, data: Data, today: string): ItemResult {
     stuck,
     stuckValue: Math.round(stuckValue),
     expiresUnsold: expiresUnsold(stock, forecast, today),
+    expiryForecast: forecast,
     salesByExpiry: [
       ...new Set(
         stock.sellable
