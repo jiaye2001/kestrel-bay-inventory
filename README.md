@@ -23,7 +23,7 @@ The kickoff call's final playback was the spec: one screen, real lead times, ope
 
 **Given by Nammu:** today is **Monday, Nov 16, 2026**, set once in `model/config.ts`.
 
-**Confirmed by Dana (email):** lead times Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3; extra stock 2 weeks for imports, 1 week for Canada, Alaska and Maine. Late Vietnam POs are still coming with no known date, and she wants to see items that depend on them. PO-260439 and PO-260445 are each one order listed twice. Returns are a few cases a week and don't go back on the shelf.
+**From Dana (kickoff call and email):** lead times Vietnam 10–12 weeks, Chile 6, Canada 2, Alaska 4, Maine 3; extra stock 2 weeks for imports, 1 week for Canada, Alaska and Maine. Late Vietnam POs are still coming with no known date, and she wants to see items that depend on them. PO-260439 and PO-260445 are each one order listed twice. Returns are a few cases a week and don't go back on the shelf.
 
 **My own calls:**
 
