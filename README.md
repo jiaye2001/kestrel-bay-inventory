@@ -65,9 +65,9 @@ Fresh product, Marco's requests (pricing lookups, routes, emails), login, automa
 
 ## How I used AI
 
-I worked as the product owner and used Claude Code as my engineer and analyst. I used it to read the kickoff call and the exports, find the messy data, and lay out options with trade-offs for each decision. The decisions were mine: what counts as stock and as demand, what Dana sees, in what order and in what words. Claude drafted the questions to Dana; I cut them to five, removed the suggested answers and rewrote them in plain words. Claude wrote most of the code to implement those decisions, and I kept a decision log of every choice and why.
+I worked as the product owner and used Claude Code as my engineer and analyst. I used it to read the kickoff call and the exports, find the messy data, and lay out options with trade-offs for each decision. The decisions were mine: what counts as stock and as demand, what Dana sees, in what order and in what words. Claude wrote most of the code to implement those decisions, and I kept a decision log of every choice and why.
 
-To check the work, I ran the tests and used the app on a laptop and a phone the way Dana would. I also had separate AI agents, with no part in the design, review it as Dana, as Marco, as a coworker covering for her, and as a UX designer. Another agent recalculated every number on every page from the raw CSVs without reading the code. Their findings were mostly wording that could be misread; each change went through me. An agent also reorganized the view code into smaller files, checked against a snapshot of every page so nothing on screen changed.
+To check the work, I ran the tests and used the app on a laptop and a phone the way Dana would. I also had separate AI agents, with no part in the design, review it as Dana, as Marco, as a coworker covering for her, and as a UX designer. Another agent recalculated every number on every page from the raw CSVs without reading the code. Their findings were mostly wording that could be misread; each change went through me.
 
 ## How it works
 
