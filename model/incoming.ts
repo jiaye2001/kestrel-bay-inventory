@@ -10,6 +10,8 @@ export type Incoming = {
   source: "po" | "phone";
   ref: string; // PO number, or "Phone order"
   qty: number; // remaining, in selling units
+  orderedQty?: number; // the whole PO, only when part of it was already received (D197)
+  received?: number; // what already came in, same units
   ordered: string;
   estimate: string; // order date + real lead time (BlueTide's date is NOT used)
   blueTideDue: string | null;
@@ -57,6 +59,7 @@ export function incomingFor(
       estimate,
       blueTideDue: po.expectedDate,
       late: estimate <= today,
+      ...partReceived(po, item),
     });
   }
 
@@ -105,4 +108,18 @@ export function incomingFor(
     });
   }
   return { incoming, matches, flags };
+}
+
+// A partly received PO (PAN-0709: 600 of 1,000 in): the whole order and what came in, in
+// selling units, so the item page can say "600 of 1,000 received; 400 still to come" (D197).
+function partReceived(
+  po: { qtyOrdered: number; qtyReceived: number; uom: string },
+  item: Item,
+): { orderedQty?: number; received?: number } {
+  if (po.qtyReceived <= 0) return {};
+  const orderedQty = toSellUnits(po.qtyOrdered, po.uom, item);
+  const received = toSellUnits(po.qtyReceived, po.uom, item);
+  return orderedQty === null || received === null
+    ? {}
+    : { orderedQty: Math.round(orderedQty), received: Math.round(received) };
 }

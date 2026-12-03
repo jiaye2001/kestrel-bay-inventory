@@ -125,7 +125,10 @@ export function WeekByWeek({ r }: { r: ItemResult }) {
           (D167). Two columns on a laptop, one on a phone. */}
       <dl className="mt-3 grid gap-x-6 gap-y-0.5 border-t border-neutral-100 pt-2 text-sm text-neutral-600 sm:grid-cols-2">
         {[
-          ["Last year", "same week a year ago (– = no sales; average used)"],
+          [
+            "Last year",
+            "same week a year ago (– = no sales; last year's average used)",
+          ],
           [
             "Forecast",
             r.demand.stopped

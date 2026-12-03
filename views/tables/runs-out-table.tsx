@@ -23,7 +23,8 @@ function doThisLine(r: RunsOutRow): string | null {
   const gap = `${day(r.runsOut)} – ${day(addDays(r.gapEnds, -1))}`;
   if (r.orderAtLeast > 0)
     return r.showGap
-      ? `plus about ${num(r.missedBefore)} ${r.unit} from another supplier for ${gap}`
+      ? // The action above has Home's words; this line adds the gap's dates (D197).
+        `Gap: ${gap}`
       : // "in time" only when it truly is: LOB-MEAT lands the day after it runs out, a gap
         // too small to list (under a day of sales), so it just says when it lands.
         // Say a small gap honestly, even when it's too small to buy for (D106).
@@ -71,7 +72,8 @@ export function RunsOutTable({
       late: false,
       // No new order suggested: a date here only clashed with the PO on the way (D103).
       arrives: r.orderAtLeast > 0 ? day(r.earliestArrival) : "Not in time",
-      action: r.orderAtLeast > 0 ? `${r.action} today` : r.action,
+      // Word for word the Home row and the item page's Today card (D190, D197).
+      action: r.actionSub ? `${r.action} · ${r.actionSub}` : r.action,
       line: doThisLine(r),
     })),
     ...late.map((r) => ({

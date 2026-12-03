@@ -34,8 +34,17 @@ export function WhatsComing({ r }: { r: ItemResult }) {
             </p>
             <ul className="mt-1 space-y-0.5 text-neutral-700">
               <li>Ordered {dayYear(p.ordered)}</li>
+              {/* Part of the PO already came in: say so, so 400 isn't read as the whole order (D197). */}
+              {p.received !== undefined && p.orderedQty !== undefined && (
+                <li>
+                  {num(p.received)} of {num(p.orderedQty)} {r.unit} received;{" "}
+                  {num(p.qty)} still to come
+                </li>
+              )}
+              {/* The same name as the Late orders table (D194, D197). */}
               <li>
-                App ETA: {dayYear(p.estimate)} (ordered + {r.leadWeeks} weeks)
+                App estimate: {dayYear(p.estimate)} (ordered + {r.leadWeeks}{" "}
+                weeks)
               </li>
               {/* "Counted from" was always the estimate again, so it read as a second date (D117). */}
               {p.late && (

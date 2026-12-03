@@ -60,20 +60,21 @@ export function LateTable({ rows, INFO }: { INFO: Info; rows: LatePoRow[] }) {
         head={[
           // Dates need little room; the PO line stays on one line (D114).
           { label: "Item code", width: "w-[10%]", underNameOnPhone: true },
-          { label: "Item", width: "w-[20%]" },
-          { label: "Late order", width: "w-[18%]" },
+          { label: "Item", width: "w-[16%]" },
+          { label: "Late order", width: "w-[14%]" },
           // The vendor's date first, then the app's, each saying whose it is (D121).
           {
             label: "BlueTide date",
             info: INFO.wasDue,
-            width: "w-[12%]",
+            width: "w-[14%]",
           },
           {
             label: "App estimate",
             info: INFO.ourEstimate,
-            width: "w-[11%]",
+            width: "w-[14%]",
           },
-          { label: "If it does not arrive", width: "w-[15%]" },
+          // Room for "Not at risk · 17 weeks of stock without it" and a one-line header (D198).
+          { label: "If it does not arrive", width: "w-[18%]" },
           { label: "Vendor" },
         ]}
       />

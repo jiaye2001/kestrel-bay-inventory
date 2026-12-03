@@ -118,7 +118,7 @@ npm install
 cp .env.example .env.local     # paste the connection string into DATABASE_URL
 npm run import                 # creates the tables, loads kestrel-bay/data/*.csv, saves a local copy
 npm run dev                    # http://localhost:3000
-npm test                       # 29 calculation tests
+npm test                       # 28 calculation tests
 ```
 
 In development the app reads the imported tables from that local copy (`.local/`, not committed), so testing doesn't use the database's network allowance; the live site always reads Postgres, and what Dana enters is always read from Postgres. `npm run local-copy` refreshes it.

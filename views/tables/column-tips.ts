@@ -18,7 +18,7 @@ const extraByVendor = [...new Set(regions.map((v) => v.extraWeeks))]
   )
   .join(", ");
 export const ON_ORDER_TIP =
-  "Next delivery counted in stock. Late orders are not counted.";
+  "Open orders on the way: the total, with the next arrival date. Late orders are not counted.";
 export const ON_HAND_TIP = "Sellable stock. Expired stock not counted.";
 
 // sixMonthLine comes from the server (page.tsx), so no calculation code runs in the browser.
@@ -28,9 +28,9 @@ export const makeInfo = (sixMonthLine: string) => ({
   wasDue: WAS_DUE_TIP,
   ourEstimate: `Order date plus the real lead time (${regions.map((v) => `${v.region} ${v.leadWeeks} weeks`).join(", ")}). This date has passed, so the order counts as late. Actual arrival date is unknown.`,
   runsOut: "Sellable stock plus orders on the way. Late orders not counted.",
-  whatsWrong: `Estimated from the sales forecast, oldest cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
+  whatsWrong: `Estimated from the sales forecast, soonest-expiring cases sold first. Under ${SIX_MONTH_LINE_MONTHS} months means it expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}.`,
   expiresOn:
     "Expiry dates of the lots lost, first to last: lots already expired, then lots that will not sell in time. The item page lists each lot with its cases.",
-  underSix: `Expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}, so it cannot be sold at full price. "Soon": more cross that line before they sell. The item page shows each lot's date.`,
+  underSix: `Expires before ${day(sixMonthLine)}, ${sixMonthLine.slice(0, 4)}, so it cannot be sold at full price. "Soon": cases that pass that date before they sell. The item page shows each lot's date.`,
 });
 export type Info = ReturnType<typeof makeInfo>;

@@ -53,6 +53,19 @@ export function ItemSummary({
         <h1 className="mt-2 text-2xl font-semibold leading-snug text-navy-900">
           {story.headline}
         </h1>
+        {/* The vendor line sits right under the headline on every item page (D196). */}
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-700">
+          <span>
+            {r.vendorLabel}
+            {/* The lead time is in a tile on OK pages, so it isn't said twice (D143). */}
+            {r.leadWeeks !== null &&
+              !story.facts &&
+              ` · takes ${weeks(r.leadWeeks)}`}
+          </span>
+          {contact && (
+            <ContactLinks phone={contact.phone} email={contact.email} />
+          )}
+        </p>
         {story.facts && (
           <div className="mt-3 grid max-w-4xl gap-2 sm:grid-cols-3">
             {story.facts.map((f) => (
@@ -81,18 +94,6 @@ export function ItemSummary({
             ))}
           </div>
         )}
-        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-700">
-          <span>
-            {r.vendorLabel}
-            {/* The lead time is in a tile on OK pages, so it isn't said twice (D143). */}
-            {r.leadWeeks !== null &&
-              !story.facts &&
-              ` · takes ${weeks(r.leadWeeks)}`}
-          </span>
-          {contact && (
-            <ContactLinks phone={contact.phone} email={contact.email} />
-          )}
-        </p>
       </div>
       <HandledForm
         code={r.item.code}
